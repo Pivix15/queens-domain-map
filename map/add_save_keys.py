@@ -100,7 +100,7 @@ for z in d['zones']:
     for p in z['pois']:
         if p[0] == 'bestiaire': continue                 # clés posées par add_bestiary.py
         del p[7:]
-        if p[0] in ('enemy', 'lizard'): continue          # ennemis et lézards réapparaissent : rien à cocher
+        if p[0] == 'enemy': continue                      # les ennemis réapparaissent : rien à cocher (les lézards stellaires gardent leurs GUID)
         keys = []
         if p[0] == 'sci':
             k = re.search(r'Unlock_(\d+)', p[6]).group(1)

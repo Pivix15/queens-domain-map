@@ -78,7 +78,8 @@ def cat(t,p):
     if re.search(r'Pickup|SecretSword_Item|Dek_Egg',t): return 'unique'
     return None
 # objets retirés de la carte : rien à trouver pour le joueur (zone, nom interne)
-EXCLURE={('jardin-de-pierre','SecretTeleporterDestination2_2')}
+EXCLURE={('jardin-de-pierre','SecretTeleporterDestination2_2'),
+         ('tour-du-savoir','Potion_Lizer_5')}   # lézard qui attend NecroWall2Destroyed, jamais écrit par le jeu (il écrit NecroWall02Destroyed) : n'apparaît jamais
 # souvenirs : un par groupe de PNJ, donné par son fantôme une fois le PNJ mort, à déposer au HOD (Épée spectrale).
 # Point posé sur le fantôme qui le donne ; chevaliers et pillards : celui du commandant Ekonta et du capitaine Aganmi
 SOUVENIRS={('100_GR','Ghost_Ekonta'),('200_AQ','Raider_Captain_Ghost'),('200_AQ','Fishwife_Ghost_BP_2'),('300_LIB','Librarian_Ghost_NPC_BP_2'),
