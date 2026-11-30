@@ -181,11 +181,15 @@ body.dropping #view::after { content: 'Dépose ta sauvegarde (World0.sav, World1
 #compass { position: absolute; right: 14px; bottom: 14px; width: 88px; height: 88px; z-index: 2; pointer-events: none; }
 #compass text { font: 700 13px var(--font-body); fill: var(--ink); text-anchor: middle; dominant-baseline: central; }
 #compass text.n { fill: var(--gold); }
-#nbOn { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2; flex: none; width: auto; display: flex; align-items: center; gap: 8px;
+/* barre du bas de la vue : vue FPS et mondes voisins côte à côte */
+#viewBar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2; display: flex; gap: 8px; }
+#nbOn, #fpsOn { flex: none; width: auto; display: flex; align-items: center; gap: 8px;
   white-space: nowrap; padding: 8px 14px; border-radius: 4px; background: rgba(15,19,29,0.88); font-weight: 600; }
 #nbOn[hidden] { display: none; }
-#nbOn:hover, #nbOn:focus-visible { border-color: var(--gold); }
-#nbOn svg { width: 17px; height: 17px; flex: none; fill: none; stroke: var(--gold); stroke-width: 2; stroke-linecap: round; }
+#nbOn:hover, #nbOn:focus-visible, #fpsOn:hover, #fpsOn:focus-visible { border-color: var(--gold); }
+#fpsOn[aria-pressed="true"] { border-color: var(--gold); }
+#nbOn svg, #fpsOn svg { width: 17px; height: 17px; flex: none; fill: none; stroke: var(--gold); stroke-width: 2; stroke-linecap: round; }
+#fpsOn[aria-pressed="true"] .show, #fpsOn:not([aria-pressed="true"]) .hide { display: none; }
 #nbOn[aria-pressed="true"] .show, #nbOn:not([aria-pressed="true"]) .hide { display: none; }
 #nbLabels { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
 #nbLabels button { position: absolute; left: 0; top: 0; flex: none; width: auto; pointer-events: auto; display: flex; align-items: baseline; gap: 8px; white-space: nowrap;
@@ -220,7 +224,8 @@ body.dropping #view::after { content: 'Dépose ta sauvegarde (World0.sav, World1
   .scroll { padding: 10px 16px 14px; gap: 14px; }
   #load { left: 50%; top: 73%; }   /* au milieu de la carte, sous le panneau */
   #compass { left: 10px; right: auto; bottom: 10px; width: 68px; height: 68px; }
-  #nbOn { top: 10px; bottom: auto; padding: 8px 12px; font-size: 13px; }   /* fenêtre étroite : en bas, il y a la boussole et les étages */
+  #viewBar { top: 10px; bottom: auto; }   /* fenêtre étroite : en bas, il y a la boussole et les étages */
+  #nbOn, #fpsOn { padding: 8px 12px; font-size: 13px; }
   #floors { left: auto; right: 12px; top: auto; bottom: 12px; max-height: 40%; }
 }
 </style>
@@ -232,7 +237,7 @@ body.dropping #view::after { content: 'Dépose ta sauvegarde (World0.sav, World1
 </script>
 </head>
 <body>
-<div id="view"><div id="nbLabels"></div><button id="nbOn" type="button" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="hide" d="M4 20 20 4"/></svg><span class="hide">Cacher les mondes voisins</span><span class="show">Afficher les mondes voisins</span></button><svg id="compass" viewBox="-50 -50 100 100" role="img" aria-label="Boussole"><circle r="47" fill="rgba(15,19,29,.82)" stroke="var(--line)"/><g id="rose"><path d="M0-23 7 0H-7Z" fill="var(--gold)"/><path d="M0 23 7 0H-7Z" fill="var(--dim)"/><text class="n" x="0" y="-34" data-dir="n">N</text><text x="34" y="0" data-dir="e">E</text><text x="0" y="34" data-dir="s">S</text><text x="-34" y="0" data-dir="o">O</text></g></svg><section class="prog" id="prog" hidden aria-label="Progression de tous les mondes">
+<div id="view"><div id="nbLabels"></div><div id="viewBar"><button id="fpsOn" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg><span class="show">Vue FPS</span><span class="hide">Vue orbite</span></button><button id="nbOn" type="button" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="hide" d="M4 20 20 4"/></svg><span class="hide">Cacher les mondes voisins</span><span class="show">Afficher les mondes voisins</span></button></div><svg id="compass" viewBox="-50 -50 100 100" role="img" aria-label="Boussole"><circle r="47" fill="rgba(15,19,29,.82)" stroke="var(--line)"/><g id="rose"><path d="M0-23 7 0H-7Z" fill="var(--gold)"/><path d="M0 23 7 0H-7Z" fill="var(--dim)"/><text class="n" x="0" y="-34" data-dir="n">N</text><text x="34" y="0" data-dir="e">E</text><text x="0" y="34" data-dir="s">S</text><text x="-34" y="0" data-dir="o">O</text></g></svg><section class="prog" id="prog" hidden aria-label="Progression de tous les mondes">
   <div class="ph">
     <div class="row"><h2>Progression</h2><button id="progClose" type="button" aria-label="Fermer">×</button></div>
     <div class="tot" id="progTot"></div>
@@ -286,7 +291,8 @@ body.dropping #view::after { content: 'Dépose ta sauvegarde (World0.sav, World1
       <div class="btns"><button id="reset" type="button">Recentrer</button><button id="top" type="button">Vue de dessus</button></div>
     </div>
     <div class="foot"><p><b>Souris</b> : clic gauche tourner · clic droit déplacer · molette zoom · clic sur un point : vue de dessus sur l'objet<br>
-  <b>Clavier</b> : ZQSD (WASD en QWERTY) ou flèches se déplacer · A / E tourner (Q / E en QWERTY) · R / F zoom · Maj accélère · Espace vue de dessus<span id="fhelp"> · Page préc. / suiv. changer d'étage · Échap tout voir</span></p></div>
+  <b>Clavier</b> : ZQSD (WASD en QWERTY) ou flèches se déplacer · A / E tourner (Q / E en QWERTY) · R / F zoom · Maj accélère · Espace vue de dessus<br>
+  <b>Vue FPS</b> (bouton en bas) : glisser regarder autour · molette ou ZQSD avancer où l'on regarde · Espace monter · Ctrl descendre<span id="fhelp"> · Page préc. / suiv. changer d'étage · Échap tout voir</span></p></div>
     <div class="support"><p>Un problème ou une idée&nbsp;? Contacte <b>Leny15</b> sur Discord&nbsp;:</p><a href="https://discord.gg/n5nVh8qafs" target="_blank" rel="noopener">Rejoindre le Discord</a></div>
   </div>
 </aside>
@@ -1084,6 +1090,49 @@ renderer.domElement.addEventListener('pointerup', ev => {
 $('cx').addEventListener('click', () => selectMarker(null));
 controls.addEventListener('start', () => { fly = null; });
 
+// --- vue FPS : la caméra tourne sur elle-même au lieu de faire tourner la carte, et avance dans la direction regardée ---
+// le point visé reste juste devant la caméra : la vue de dessus, les étages, les objets et les voisins marchent comme en orbite
+let fps = false, look = null;
+// vitesse à la taille du monde : environ 20 m/s sur l'île, moins dans les petites zones
+const fpsSpeed = () => { const s = modelBox.getSize(new THREE.Vector3()); return Math.max(4, Math.max(s.x, s.z) * 0.038); };
+const _dir = new THREE.Vector3();
+function fpsLook(dx, dy) {
+  controls.maxPolarAngle = Math.PI - 0.01;          // un étage choisi en FPS remet la limite de l'orbite
+  _dir.subVectors(controls.target, camera.position).normalize();
+  let yaw = Math.atan2(_dir.x, _dir.z), pitch = Math.asin(Math.max(-1, Math.min(1, _dir.y)));
+  yaw -= dx * 0.0042; pitch = Math.max(-1.5, Math.min(1.5, pitch - dy * 0.0042));
+  _dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  controls.target.copy(camera.position).addScaledVector(_dir, NEAR);
+}
+function fpsMove(f, s, u) {   // avant / côté / haut, en mètres
+  controls.maxPolarAngle = Math.PI - 0.01;
+  _dir.subVectors(controls.target, camera.position).normalize();
+  const side = new THREE.Vector3(-_dir.z, 0, _dir.x).normalize(), mv = new THREE.Vector3().addScaledVector(_dir, f).addScaledVector(side, s);
+  mv.y += u; camera.position.add(mv); controls.target.add(mv);
+}
+function setFps(on) {
+  fps = on; fly = null; look = null; keys.up = keys.down = false;
+  controls.enabled = !on;
+  // l'orbite garde la caméra au-dessus du point visé ; en FPS on doit pouvoir regarder vers le haut
+  controls.maxPolarAngle = on ? Math.PI - 0.01 : (yMax < 1e8 ? 0.85 : Math.PI * 0.495);
+  $('fpsOn').setAttribute('aria-pressed', String(on));
+  _dir.subVectors(controls.target, camera.position).normalize();
+  controls.target.copy(camera.position).addScaledVector(_dir, on ? NEAR : Math.max(NEAR, 40));   // en revenant en orbite : on tourne autour de ce qu'on regarde
+  controls.update();
+}
+$('fpsOn').addEventListener('click', ev => { setFps(!fps); if (ev.detail) $('fpsOn').blur(); });
+renderer.domElement.addEventListener('pointerdown', ev => { if (fps) { look = [ev.clientX, ev.clientY]; renderer.domElement.setPointerCapture(ev.pointerId); } });
+renderer.domElement.addEventListener('pointermove', ev => {
+  if (!fps || !look || !ev.buttons) return;
+  fpsLook(ev.clientX - look[0], ev.clientY - look[1]); look = [ev.clientX, ev.clientY]; fly = null;
+});
+renderer.domElement.addEventListener('pointerup', () => { look = null; });
+renderer.domElement.addEventListener('wheel', ev => {
+  if (!fps) return;
+  ev.preventDefault(); fly = null;
+  fpsMove(-Math.sign(ev.deltaY) * fpsSpeed() * 0.4 * (keys.shift ? 3 : 1), 0, 0);
+}, { passive: false });
+
 // --- clavier : ZQSD (WASD) / flèches pour se déplacer, A / E (Q / E) pour tourner, R / F pour le zoom ---
 const keys = {};
 // touches physiques : ZQSD + A / E en AZERTY = WASD + Q / E en QWERTY
@@ -1093,19 +1142,27 @@ addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && !$('prog').hidden) { openProg(false); return; }
   if (ev.target.tagName === 'INPUT' || ev.target.closest('#prog')) { if (ev.key === 'Escape') ev.target.blur(); return; }
   const k = ev.key.toLowerCase(), c = KEYMAP[ev.code];
-  if (k === ' ' && ev.target.closest && ev.target.closest('#nbOn, #nbLabels')) return;   // Espace actionne le bouton qui a le focus
+  if (k === ' ' && ev.target.closest && ev.target.closest('#nbOn, #fpsOn, #nbLabels')) return;   // Espace actionne le bouton qui a le focus
+  // vue FPS : Espace monte, Ctrl descend (comme dans un jeu) ; en orbite, Espace reste la vue de dessus
+  if (fps && (k === ' ' || ev.key === 'Control')) { ev.preventDefault(); keys[k === ' ' ? 'up' : 'down'] = true; fly = null; return; }
   if (k === ' ') { ev.preventDefault(); $('top').click(); return; }
   if (k === 'pageup') { ev.preventDefault(); floorStep(1); return; }
   if (k === 'pagedown') { ev.preventDefault(); floorStep(-1); return; }
   if (k === 'escape') { if (yMax < 1e8) $('fall').click(); else selectMarker(null); return; }
-  if (c && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { keys[c] = true; ev.preventDefault(); fly = null; }
+  if (c && (fps || !ev.ctrlKey) && !ev.metaKey && !ev.altKey) { keys[c] = true; ev.preventDefault(); fly = null; }   // en FPS, Ctrl tenu descend tout en avançant
 });
-addEventListener('keyup', ev => { const c = KEYMAP[ev.code]; if (c) keys[c] = false; });
+addEventListener('keyup', ev => { const c = KEYMAP[ev.code]; if (c) keys[c] = false; if (ev.key === ' ') keys.up = false; if (ev.key === 'Control') keys.down = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 let lastT = performance.now();
 function stepKeys() {
   const now = performance.now(), dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
-  const k = keys; if (!['fwd', 'back', 'left', 'right', 'rotl', 'rotr', 'zin', 'zout'].some(n => k[n])) return;
+  const k = keys; if (!['fwd', 'back', 'left', 'right', 'rotl', 'rotr', 'zin', 'zout', 'up', 'down'].some(n => k[n])) return;
+  if (fps) {                                         // vue FPS : avancer où l'on regarde, R / F monter et descendre
+    const v = fpsSpeed() * dt * (k.shift ? 3 : 1);
+    fpsMove(((k.fwd ? 1 : 0) - (k.back ? 1 : 0)) * v, ((k.right ? 1 : 0) - (k.left ? 1 : 0)) * v, ((k.zin || k.up ? 1 : 0) - (k.zout || k.down ? 1 : 0)) * v);
+    if (k.rotl || k.rotr) fpsLook((k.rotl ? -1 : 1) * 1.6 * dt / 0.0042, 0);
+    return;
+  }
   const off = new THREE.Vector3().subVectors(camera.position, controls.target), dist = off.length();
   const sp = Math.max(6, dist * 0.9) * dt * (k.shift ? 2.5 : 1);
   const fwd = new THREE.Vector3().subVectors(controls.target, camera.position); fwd.y = 0;
