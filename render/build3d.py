@@ -139,8 +139,10 @@ for mat, parts in groups.items():
         textures.append({'source': len(images) - 1, 'sampler': 0})
         materials.append({'name': mat, 'pbrMetallicRoughness': {'baseColorTexture': {'index': len(textures) - 1},
                           'metallicFactor': 0.0, 'roughnessFactor': 0.95}, 'doubleSided': True})
-    else:
-        materials.append({'name': mat, 'pbrMetallicRoughness': {'baseColorFactor': [0.55, 0.55, 0.53, 1],
+    else:   # sans texture : la couleur unie du jeu si le matériau en a une (décor du boss), sinon un gris pierre
+        c = G['cols'].get(mat, {}).get('Color') if 'FakeSky' not in mat else None
+        rgb = [round(c['R'], 4), round(c['G'], 4), round(c['B'], 4)] if c else [0.55, 0.55, 0.53]
+        materials.append({'name': mat, 'pbrMetallicRoughness': {'baseColorFactor': rgb + [1],
                           'metallicFactor': 0.0, 'roughnessFactor': 1.0}, 'doubleSided': True})
     attrs = {'POSITION': add_acc(pos, 'VEC3', 5126, 34962, True), 'TEXCOORD_0': add_acc(UV, 'VEC2', 5126, 34962)}
     ind = add_acc(F.reshape(-1).astype(np.uint16), 'SCALAR', 5123, 34963) if len(pos) < 65535 else add_acc(F.reshape(-1), 'SCALAR', 5125, 34963)

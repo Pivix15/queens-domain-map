@@ -109,7 +109,7 @@ exclude = re.compile(Z['exclude']) if Z.get('exclude') else None
 rng = np.random.default_rng(11)
 log = lambda *a: print(*a, flush=True)
 
-mesh_file, png, mats = {}, {}, {}
+mesh_file, png, mats, cols = {}, {}, {}, {}
 for R in ROOTS:
     for f in glob.glob(R + '/**/*.glb', recursive=True): mesh_file.setdefault(os.path.splitext(os.path.basename(f))[0], f)
     for p in glob.glob(R + '/**/*.png', recursive=True): png.setdefault(os.path.splitext(os.path.basename(p))[0], p)
@@ -117,14 +117,17 @@ for R in ROOTS:
         if '/Maps/' in f: continue
         try: d = json.load(open(f, encoding='utf-8-sig'))
         except Exception: continue
-        if isinstance(d, dict) and 'Textures' in d: mats.setdefault(os.path.splitext(os.path.basename(f))[0], d['Textures'])
+        if isinstance(d, dict) and 'Textures' in d:
+            mats.setdefault(os.path.splitext(os.path.basename(f))[0], d['Textures'])
+            cols.setdefault(os.path.splitext(os.path.basename(f))[0], d.get('Colors', {}))   # couleur unie des matériaux sans texture
 tcache = {}
+NO_TEX = {'HIdden_Text_00_MI'}   # texte caché du jeu : il ne doit pas apparaître sur la carte
 def texture(mat):
     if Z.get('lava') and re.search(Z['lava'], mat): return LAVA_TEX
     if mat in tcache: return tcache[mat]
-    img = None; T = mats.get(mat)
-    if T:
-        for k in ('Texture_Main', 'Texture_Diffuse', 'Texture_Base', 'Texture_Alternate', 'Texture_Trim'):
+    img = None; T = None if mat in NO_TEX else mats.get(mat)
+    if T:   # 'Texture' : tissus, bannières, rideaux ; 'MainStone' : statues
+        for k in ('Texture_Main', 'Texture_Diffuse', 'Texture_Base', 'Texture_Alternate', 'Texture_Trim', 'Texture', 'MainStone'):
             if k in T:
                 p = png.get(T[k]['ObjectName'].split("'")[1])
                 if p:
