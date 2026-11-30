@@ -160,6 +160,13 @@ js = json.dumps(gltf, separators=(',', ':')).encode(); js += b' ' * ((-len(js)) 
 glb = struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(binb)) + struct.pack('<II', len(js), 0x4E4F534A) + js \
       + struct.pack('<II', len(binb), 0x004E4942) + binb
 open(os.path.join(OUT, 'scene.glb'), 'wb').write(glb)
+# compression de la géométrie (gltfpack, meshoptimizer) : environ 3 fois plus léger, même rendu ; la vue 3D a le décodeur.
+# -km / -kn gardent matériaux et nœuds tels quels (la vue 3D reconnaît l'eau, les murs invisibles... à leur nom)
+if not os.environ.get('QD_NO_MESHOPT'):
+    import subprocess
+    tmp = os.path.join(OUT, 'scene-cc.glb')
+    subprocess.run('npx --yes gltfpack@0.22.0 -i "%s" -o "%s" -cc -km -kn' % (os.path.join(OUT, 'scene.glb'), tmp), shell=True, check=True, capture_output=True)
+    os.replace(tmp, os.path.join(OUT, 'scene.glb'))
 
 # points d'intérêt (même repère) + hauteur d'eau
 cats = {c['id']: c for c in dd['cats']}

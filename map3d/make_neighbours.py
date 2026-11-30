@@ -14,15 +14,23 @@ from PIL import Image
 
 ROOT = os.environ.get('QD_ROOT', os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SURFACE = ('ile', 'marchand', 'aquatique', 'tour-du-savoir')
-# souterrains : seulement les groupes lisibles côte à côte (voir UNDER dans viewer3d_site.html). Les mondes imbriqués
-# (mausolées, Registre du péché, Temple de Jigeki, zone secrète aquatique) et les mondes à part n'ont pas de voisins.
-SOUTERRAIN = ('automne', 'chateau', 'foret', 'marais', 'jardin-de-pierre', 'zone-finale', 'prison', 'sz-ruines', 'sz-tour', 'hod')
+# souterrains : seulement les groupes lisibles côte à côte (voir UNDER et ONE_WAY dans viewer3d_site.html), plus la zone
+# secrète aquatique, sous le Temple, le Mausolée profond, vu du Mausolée, le Registre du péché, vu du Val verdoyant, et le
+# Mausolée, vu du Sanctuaire primordial. Le Temple de Jigeki, imbriqué, et les mondes à part n'ont pas de voisins.
+SOUTERRAIN = ('automne', 'chateau', 'foret', 'marais', 'jardin-de-pierre', 'zone-finale', 'prison', 'sz-ruines', 'sz-tour', 'hod',
+              'sz-aquatique', 'sz-mausolee', 'ros', 'mausolee')
 SOUS_EAU = -4.0      # m : la mer est à -1,1 m, on garde le bord immergé des plages et des rochers
 PIXEL = 0.22         # m par pixel pour chercher les triangles visibles
 MIN_PIXELS = 4       # un triangle vu sur moins de pixels (tous angles cumulés) ne se voit pas de loin
 TEX_MAX = 128        # côté des textures
 FOND = dict(PIXEL=0.6, MIN_PIXELS=14, TEX_MAX=64)     # souterrains : un arrière-plan sombre, moins de détail suffit
-CACHE = ('WorldGridMaterial', 'eau')                        # ni les murs invisibles, ni l'eau (la page dessine la mer)
+# petites zones : tous leurs triangles (vues de près, le tri des triangles visibles y laissait des trous), textures réduites
+ENTIERS = ('sz-tour', 'sz-ruines', 'sz-aquatique', 'sz-mausolee', 'hod')
+# partie sous l'eau d'un monde de surface, pour le monde souterrain qu'elle touche (voisin-bas.glb) : boîte (m, repère
+# de la 3D) autour du couloir qui les relie, et les matériaux gardés, en entier. Le Temple d'Obmuer : le tunnel de grotte
+# qui va de l'entrée sur la plage (x -170, z -228) à la porte ouest de la zone secrète aquatique (x -140, z -280).
+SOUS_SOL = {'aquatique': ((-182, -36, -286), (-134, 3, -203), ('Ruins_Cave', 'or_mushroom', 'AquaRuins_Floor_Rocky'))}
+CACHE = ('WorldGridMaterial', 'eau', 'Boss_Env_PPC_MI')   # ni le décor du boss, masqué aussi dans la vue 3D                        # ni les murs invisibles, ni l'eau (la page dessine la mer)
 COMP = {5121: 'u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}
 DIM = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3}
 
@@ -40,13 +48,16 @@ def read(path, floor):
         return np.array(np.ndarray((a['count'], c), dtype=dt, buffer=b, offset=o,
                                    strides=(v.get('byteStride', dt.itemsize * c), dt.itemsize)))
 
+    # nœud du maillage : un modèle passé par gltfpack range ses positions sur une grille, remise en mètres par l'échelle du nœud
+    node = next((n for n in js['nodes'] if 'mesh' in n), {})
+    nsc, ntr = np.array(node.get('scale', [1, 1, 1]), np.float64), np.array(node.get('translation', [0, 0, 0]), np.float64)
     out = []
     for m in js['meshes']:
         for p in m['primitives']:
             mat = js['materials'][p['material']]
             if mat['name'] in CACHE or mat['name'].startswith('mpswamp') or mat.get('alphaMode') == 'BLEND' or 'FakeSky' in mat['name']:
                 continue
-            P = acc(p['attributes']['POSITION']).astype(np.float64)
+            P = acc(p['attributes']['POSITION']).astype(np.float64) * nsc + ntr
             F = acc(p['indices']).reshape(-1, 3).astype(np.int64)
             F = F[P[F][:, :, 1].max(1) > floor]
             if not len(F):
@@ -54,6 +65,9 @@ def read(path, floor):
             uv = acc(p['attributes']['TEXCOORD_0']).astype('<f4') if 'TEXCOORD_0' in p['attributes'] else None
             img = None
             tex = mat.get('pbrMetallicRoughness', {}).get('baseColorTexture')
+            tt = (tex or {}).get('extensions', {}).get('KHR_texture_transform')
+            if tt and uv is not None:                    # coordonnées de texture rangées sur une grille (gltfpack)
+                uv = (uv * np.array(tt.get('scale', [1, 1])) + np.array(tt.get('offset', [0, 0]))).astype('<f4')
             if tex and uv is not None:
                 t = js['textures'][tex['index']]
                 v = js['bufferViews'][js['images'][t['source']]['bufferView']]
@@ -179,16 +193,34 @@ def write(path, prims, centre, side):
         f.write(struct.pack('<II', len(blob), 0x004E4942) + blob)
 
 
-def build(site, zid):
+def build(site, zid, bas=False):
     folder = os.path.join(site, 'tiles3d', zid)
     opt = dict(PIXEL=PIXEL, MIN_PIXELS=MIN_PIXELS, TEX_MAX=TEX_MAX)
     floor = SOUS_EAU
-    if zid not in SURFACE:
+    if bas:
+        floor = -np.inf
+    elif zid not in SURFACE:
         floor = -np.inf
         opt.update(FOND)
-    prims = read(os.path.join(folder, 'scene.glb'), floor)
+    src = os.path.join(folder, 'scene.glb')
+    if b'EXT_meshopt_compression' in open(src, 'rb').read(4096):   # modèle compressé (gltfpack -cc) : on le relit décompressé
+        import subprocess, tempfile
+        tmp = os.path.join(tempfile.mkdtemp(), 'scene.glb')
+        subprocess.run('npx --yes gltfpack@0.22.0 -i "%s" -o "%s" -noq -km -kn' % (src, tmp), shell=True, check=True, capture_output=True)
+        src = tmp
+    prims = read(src, floor)
+    if bas:                                              # seulement les triangles sous l'eau, dans la boîte
+        lo, hi, keep = np.array(SOUS_SOL[zid][0]), np.array(SOUS_SOL[zid][1]), SOUS_SOL[zid][2]
+        cut = []
+        for p in prims:
+            if not p['mat']['name'].startswith(keep):   # la roche du tunnel seule, sans le bassin ni les falaises
+                continue
+            c = p['P'][p['F']]
+            F = p['F'][((c >= lo) & (c <= hi)).all(2).all(1)]
+            if len(F): cut.append(dict(p, F=F))
+        prims = cut
     T = np.concatenate([p['P'][p['F']] for p in prims])
-    ok = visible(T, floor, opt['PIXEL'], opt['MIN_PIXELS'])
+    ok = np.ones(len(T), bool) if bas or zid in ENTIERS else visible(T, floor, opt['PIXEL'], opt['MIN_PIXELS'])   # tout, sans trou
     at, kept = 0, []
     for p in prims:
         n = len(p['F']); F = p['F'][ok[at:at + n]]; at += n
@@ -197,7 +229,7 @@ def build(site, zid):
         used, new = np.unique(F, return_inverse=True)
         kept.append(dict(p, P=p['P'][used], F=new.reshape(-1, 3), uv=None if p['uv'] is None else p['uv'][used]))
     allp = np.concatenate([p['P'] for p in kept])
-    out = os.path.join(folder, 'voisin.glb')
+    out = os.path.join(folder, 'voisin-bas.glb' if bas else 'voisin.glb')
     write(out, kept, np.round((allp.min(0) + allp.max(0)) / 2), opt['TEX_MAX'])
     print('%-16s %6d triangles sur %6d | %.2f Mo au lieu de %.1f Mo' % (
         zid, ok.sum(), len(T), os.path.getsize(out) / 1048576, os.path.getsize(os.path.join(folder, 'scene.glb')) / 1048576), flush=True)
@@ -207,3 +239,5 @@ if __name__ == '__main__':
     site = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'map3d', 'ovh')
     for z in (sys.argv[2:] or SURFACE + SOUTERRAIN):
         build(site, z)
+        if z in SOUS_SOL:
+            build(site, z, bas=True)

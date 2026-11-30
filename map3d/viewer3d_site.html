@@ -195,6 +195,7 @@ body.dropping #view::after { content: 'Dépose ta sauvegarde (World0.sav, World1
 #nbLabels small { font: 400 13px var(--font-body); color: var(--dim); }
 #nbLabels small:empty { display: none; }
 #nbLabels i { font-style: normal; color: var(--gold); }
+#nbLabels button.door { border-style: dashed; }
 #tip { position: fixed; pointer-events: none; background: rgba(15,19,29,.95); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 13px; display: none; white-space: nowrap; }
 #card { position: fixed; right: 12px; top: 12px; width: 260px; background: var(--chart); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; display: none; }
 #card h2 { font: 600 16px var(--font-body); margin: 0 26px 6px 0; }
@@ -299,6 +300,8 @@ body.dropping #view::after { content: 'Dépose ta sauvegarde (World0.sav, World1
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+// modèles compressés par gltfpack (EXT_meshopt_compression) : le Mausolée de Deimpo
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const $ = id => document.getElementById(id);
 const ZLIST = __ZONES__;
@@ -314,13 +317,38 @@ addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h &
 $('zonePage').href = 'mondes/' + zid + '.html';
 $('to2d').href = $('to2d').getAttribute('href').split('#')[0] + '#' + zid;   // garde la langue de la page
 const SURFACE = ['ile', 'marchand', 'aquatique', 'tour-du-savoir'];   // mondes de surface, visibles les uns depuis les autres
+// vu d'un monde souterrain, un monde de surface ajoute sa partie sous l'eau qui le touche (voisin-bas.glb, map3d/make_neighbours.py)
+const BELOW = { aquatique: ['sz-aquatique'] };
+// mondes souterrains montrés aussi en vue d'ensemble d'un monde de surface (sinon seulement sur ses étages)
+const OVERVIEW = { 'tour-du-savoir': ['sz-tour'] };
 // souterrains : des paires que le jeu charge ensemble, qui se touchent et qui restent lisibles côte à côte
 // (les mondes imbriqués l'un dans l'autre feraient un amas : pas de voisins)
+// et les petites zones secrètes sous un monde de surface : le sous-sol de la Tour mène à sa zone secrète, etc.
 const UNDER = [['automne', 'chateau'], ['foret', 'marais'], ['foret', 'jardin-de-pierre'], ['marais', 'jardin-de-pierre'], ['jardin-de-pierre', 'zone-finale'],
-  ['prison', 'sz-ruines'], ['prison', 'sz-tour'], ['prison', 'hod']];
+  ['prison', 'sz-ruines'], ['prison', 'sz-tour'], ['prison', 'hod'],
+  ['tour-du-savoir', 'sz-tour'], ['aquatique', 'sz-aquatique'], ['ile', 'sz-ruines'], ['marais', 'sz-aquatique']];
 // sur téléphone (portrait ou paysage) : ni voisins, ni bouton, ni téléchargement. Un ordinateur en fenêtre étroite les garde.
 const PHONE = matchMedia('(pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 500px)').matches;
-const NEXT = PHONE ? [] : SURFACE.includes(zid) ? SURFACE.filter(id => id !== zid) : UNDER.filter(p => p.includes(zid)).map(p => p[0] === zid ? p[1] : p[0]);
+// passages : là où le monde voisin entier ferait un amas (un monde de surface vu d'en dessous, des mondes qui se chevauchent),
+// seulement son nom, posé à l'entrée. [monde affiché, monde voisin, entrée (m, repère de la 3D)] : portes de zone secrète
+// et déclencheurs de chargement du jeu (LevelManagerTrigger), sinon le plus grand contact entre les deux modèles
+const DOORS = PHONE ? [] : [
+  ['sz-ruines', 'ile', [119, 23, -26]],   // la porte de l'île, en haut du couloir supérieur ['sz-tour', 'tour-du-savoir', [242.5, -12.1, -24.9]],
+  ['ile', 'mausolee', [64.4, 69.9, 90.4]], ['mausolee', 'ile', [64.4, 69.9, 90.4]],
+  ['mausolee', 'sz-mausolee', [-59.6, -70.9, 161.7]], ['sz-mausolee', 'mausolee', [-59.6, -70.9, 161.7]],
+  ['sz-mausolee', 'foret', [-45.4, -161.4, 112.7]],   // la sortie du bas du Mausolée profond descend vers le Val verdoyant
+  ['foret', 'ros', [24.8, -156.1, 60.1]], ['ros', 'foret', [24.8, -156.1, 60.1]],
+  ['foret', 'prison', [122, -163, -30]], ['prison', 'foret', [141, -59, -25]],
+  ['marais', 'sz-aquatique', [-101.8, -57.1, -351.8]],          // depuis la zone aquatique, la Caverne reste en gris
+  // entrée de la grotte sur la plage du Temple, où part le tunnel : 'entree' garde la zone grise et l'étiquette à l'entrée
+  ['aquatique', 'sz-aquatique', [-170, 1, -228], 'entree'],
+].filter(d => d[0] === zid);
+// dans un seul sens : depuis le Mausolée, ce que ses sorties rejoignent (tunnel vers le Monde antique, Prison et Sanctuaire
+// à l'est, et le Mausolée profond, en plus de son passage) ; vu de ces mondes, le Mausolée entier ferait un amas.
+// Depuis le Val verdoyant, le Registre du péché et la Prison, en plus de leurs passages ; depuis le Sanctuaire, le Mausolée
+const ONE_WAY = { mausolee: ['automne', 'prison', 'hod', 'sz-mausolee'], foret: ['ros', 'prison'], hod: ['mausolee'], 'sz-mausolee': ['mausolee', 'foret'], ros: ['foret'] };
+const NEXT = PHONE ? [] : [...new Set([...(SURFACE.includes(zid) ? SURFACE.filter(id => id !== zid) : []),
+  ...UNDER.filter(p => p.includes(zid)).map(p => p[0] === zid ? p[1] : p[0]).filter(id => !DOORS.some(d => d[1] === id && !d[3])), ...(ONE_WAY[zid] || [])])];
 // on arrive d'un monde voisin : la caméra reprend la vue où le vol s'est arrêté
 let arrival = null;
 try { const a = JSON.parse(sessionStorage.getItem('neasied-arrive') || 'null'); sessionStorage.removeItem('neasied-arrive');
@@ -521,8 +549,9 @@ function lavaTexture() {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 function makeLava(o) {
-  const g = o.geometry, P = g.attributes.position, uv = new Float32Array(P.count * 2);
-  for (let i = 0; i < P.count; i++) { uv[i * 2] = P.getX(i) / 7; uv[i * 2 + 1] = P.getZ(i) / 7; }   // coordonnées tirées de la position : motif régulier partout
+  const g = o.geometry, P = g.attributes.position, uv = new Float32Array(P.count * 2), v = new THREE.Vector3();
+  o.updateWorldMatrix(true, false);   // modèle compressé : positions quantifiées, remises en mètres par l'échelle du nœud
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); uv[i * 2] = v.x / 7; uv[i * 2 + 1] = v.z / 7; }   // motif régulier partout
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   if (!g.attributes.normal) g.computeVertexNormals();
   lavaTex = lavaTex || lavaTexture();
@@ -584,12 +613,13 @@ async function loadModel(retry) {
   }
   } catch (e) { modelLoading = false; loadFailed(e); return; }
   try {
-  new GLTFLoader().parse(buf, '', g => {
+  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', g => {
     g.scene.traverse(o => {
       if (!o.isMesh) return;
       if (LAVA[zid] && LAVA[zid].test(o.material.name)) { makeLava(o); return; }
       // matériau par défaut d'Unreal : surfaces de blocage invisibles en jeu (ex. le mur courbe du cimetière de l'île)
-      if (o.material.name === 'WorldGridMaterial') { o.visible = false; return; }
+      // murs invisibles, et décor du boss (aplats bruns lisses autour de son arène) : rien que le joueur voie comme une paroi
+      if (o.material.name === 'WorldGridMaterial' || o.material.name === 'Boss_Env_PPC_MI') { o.visible = false; return; }
       if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
       // le côté visible des surfaces du jeu est le dos des faces du modèle (symétrie Unreal -> three.js) :
       // on n'affiche que ce côté, comme dans le jeu. Un plafond de grotte vu d'en haut disparaît, les sols restent.
@@ -1098,12 +1128,18 @@ function initNeighbours() {
   const tint = new THREE.Color(deep ? 0x46597a : 0x36566a), worlds = [], labels = $('nbLabels'), toggle = $('nbOn'), fog0 = [scene.fog.near, scene.fog.far];
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ray = new THREE.Raycaster(), v = new THREE.Vector3();
-  let main = null, ghost = null, started = false, shown = false, hover = null, leaving = false, hoverT = 0;
+  // shown : 0 rien, 1 vue d'ensemble, 2 étage ou coupe d'un monde de surface : on y voit les mondes souterrains voisins,
+  // cachés sous le terrain en vue d'ensemble (leurs noms y flotteraient au-dessus de l'île)
+  let main = null, ghost = null, started = false, shown = 0, hover = null, leaving = false, hoverT = 0;
 
-  // affichés par défaut sur ordinateur, à la demande sur tablette, en fenêtre étroite ou en économie de données
+  // affichés par défaut sur ordinateur ; à la demande (bouton) sur tablette, en fenêtre étroite, en économie de données,
+  // sur une connexion lente (3G ou moins, moins de 2 Mbit/s) ou un appareil modeste (2 Go de mémoire ou 2 cœurs au plus)
+  const net = navigator.connection || {};
+  const slow = net.saveData || /(^|-)(2g|3g)$/.test(net.effectiveType || '') || (net.downlink > 0 && net.downlink < 2)
+    || (navigator.deviceMemory > 0 && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 2);
   let pref = null;
   try { pref = localStorage.getItem('neasied-voisins'); } catch (e) {}
-  let wanted = pref ? pref === '1' : !matchMedia('(max-width: 760px), (pointer: coarse)').matches && !(navigator.connection || {}).saveData;
+  let wanted = pref ? pref === '1' : !matchMedia('(max-width: 760px), (pointer: coarse)').matches && !slow;
   toggle.setAttribute('aria-pressed', String(wanted));
 
   // la mer : une seule nappe qui se fond au loin, à la place des nappes découpées de chaque monde
@@ -1117,14 +1153,14 @@ function initNeighbours() {
     opacity: ownSea ? 0.9 : 0.72, depthWrite: false, fog: false, toneMapped: false }));
   sea.rotation.x = -Math.PI / 2; sea.position.set(60, SEA_Y, 50); sea.renderOrder = 1; sea.visible = false; scene.add(sea);
 
-  async function loadLight(id, mix) {
-    const obj = (await new GLTFLoader().loadAsync('tiles3d/' + id + '/voisin.glb')).scene, meshes = [];
+  async function loadLight(id, mix, under, file = 'voisin') {
+    const obj = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('tiles3d/' + id + '/' + file + '.glb')).scene, meshes = [];
     obj.updateMatrixWorld(true);
     obj.traverse(o => {
       if (!o.isMesh) return;
       const m = o.material;
       o.geometry.computeVertexNormals();
-      m.side = THREE.BackSide; m.clippingPlanes = deep ? [] : [below];
+      m.side = THREE.BackSide; m.clippingPlanes = deep ? [] : under ? [cutPlane] : [below];   // sous un monde de surface : coupé comme lui
       // monde voisin : désaturé, assombri, bleuté ; moins quand on le survole
       m.onBeforeCompile = s => {
         s.uniforms.uTint = { value: tint }; s.uniforms.uMix = mix;
@@ -1148,36 +1184,51 @@ function initNeighbours() {
     b.addEventListener('pointerleave', () => setHover(null));
     labels.appendChild(b); w.el = b;
   }
+  const doors = DOORS.map(([, id, p, mode]) => {
+    const at = new THREE.Vector3(...p), z = ZLIST.find(z => z.id === id);
+    const w = { id, door: true, entree: mode === 'entree', under: false, mix: { value: 1 }, at, obj: new THREE.Object3D(), meshes: [],
+      box: new THREE.Box3().setFromCenterAndSize(at, new THREE.Vector3(24, 24, 24)),
+      name: (document.documentElement.lang === 'en' ? 'Way to ' : 'Passage vers ') + z.label };
+    addLabel(w); w.el.classList.add('door'); return w;
+  });
   function labelProgress() {
     if (!hasProgress() || !allLoaded) return;
     const zones = progCounts().zones;
-    for (const w of worlds) { const c = zones.find(c => c.zl.id === w.id); if (c && c.t) w.pc.textContent = pct(c.d, c.t) + ' %'; }
+    for (const w of [...worlds, ...doors]) { const c = zones.find(c => c.zl.id === w.id); if (c && c.t) w.pc.textContent = pct(c.d, c.t) + ' %'; }
   }
   function start() {
     if (started || !wanted) return;
     started = true;
-    ids.forEach(async id => {
+    // un monde à la fois : le monde affiché garde la connexion, les voisins arrivent ensuite l'un après l'autre
+    (async () => { for (const id of ids) {
+      const under = !deep && !SURFACE.includes(id);
       try {
-        const mix = { value: 1 }, l = await loadLight(id, mix), b = new THREE.Box3().setFromObject(l.obj);
-        if (deep) {                                      // cadré comme frame() le fera dans ce monde : sur ses objets
+        const mix = { value: 1 }, l = await loadLight(id, mix, under);
+        if (deep && (BELOW[id] || []).includes(zid)) {   // le couloir sous l'eau qui mène ici
+          const s = await loadLight(id, mix, false, 'voisin-bas'); l.obj.add(s.obj); l.meshes.push(...s.meshes);
+        }
+        const b = new THREE.Box3().setFromObject(l.obj);
+        if (deep || under) {                                      // cadré comme frame() le fera dans ce monde : sur ses objets
           const pb = boxOfPois((await (await fetch('tiles3d/' + id + '/zone.json')).json()).pois);
           if (pb) { pb.intersect(b); if (!pb.isEmpty()) b.copy(pb); }
         } else b.min.y = Math.max(b.min.y, SEA_Y);
         const c = b.getCenter(new THREE.Vector3());
-        const w = { id, mix, box: b, obj: l.obj, meshes: l.meshes, name: ZLIST.find(z => z.id === id).label,
+        const w = { id, mix, under, always: (OVERVIEW[zid] || []).includes(id), box: b, obj: l.obj, meshes: l.meshes, name: ZLIST.find(z => z.id === id).label,
           at: new THREE.Vector3(c.x, b.min.y + (b.max.y - b.min.y) * 0.55, c.z) };
-        l.obj.visible = shown; back.add(l.obj); worlds.push(w); addLabel(w);
+        l.obj.visible = shown === 1 ? !under || w.always : shown === 2 && under; back.add(l.obj); worlds.push(w); addLabel(w);
+        doors.forEach(d => { if (d.id === id && !d.entree) { d.at.copy(w.at); d.grey = w; } });   // son passage se place au centre du monde gris
         if (hasProgress()) loadAllZones().then(labelProgress);
       } catch (e) { console.warn('monde voisin non chargé : ' + id, e); }
-    });
+    } })();
   }
 
-  function show(on) {
-    if (on === shown) return;
-    shown = on;
-    sea.visible = on && !deep;
-    worlds.forEach(w => { w.obj.visible = on; });
-    if (main && ownSea) main.traverse(o => { if (o.isMesh && o.material.name === 'eau') o.visible = !on; });
+  function show(mode) {
+    if (mode === shown) return;
+    const on = mode > 0;
+    shown = mode;
+    sea.visible = mode === 1 && !deep;
+    worlds.forEach(w => { w.obj.visible = mode === 1 ? !w.under || w.always : mode === 2 && w.under; });
+    if (main && ownSea) main.traverse(o => { if (o.isMesh && o.material.name === 'eau') o.visible = mode !== 1; });
     scene.fog.near = on ? Math.max(fog0[0], 1400) : fog0[0];
     scene.fog.far = on ? Math.max(fog0[1], 3600) : fog0[1];
     if (!on) setHover(null);
@@ -1195,6 +1246,7 @@ function initNeighbours() {
     ray.setFromCamera(new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, 1 - (ev.clientY - r.top) / r.height * 2), camera);
     let best = null;
     for (const w of worlds) {
+      if (!w.obj.visible) continue;
       const h = ray.intersectObjects(w.meshes, false).find(h => deep || h.point.y > SEA_Y);
       if (h && (!best || h.distance < best.d)) best = { w, d: h.distance };
     }
@@ -1224,7 +1276,8 @@ function initNeighbours() {
     const pos = c.clone().addScaledVector(az, r * 1.3).add(new THREE.Vector3(0, r * 0.8, 0)), ms = still ? 1 : 1300;
     flyTo(c.clone(), pos, ms);
     setTimeout(() => {
-      try { sessionStorage.setItem('neasied-arrive', JSON.stringify({ id: w.id, p: pos.toArray(), t: c.toArray(), at: Date.now() })); } catch (e) {}
+      // par un passage vers un monde de surface, l'entrée est sous son terrain : il se cadre lui-même
+      if (!(w.door && SURFACE.includes(w.id))) try { sessionStorage.setItem('neasied-arrive', JSON.stringify({ id: w.id, p: pos.toArray(), t: c.toArray(), at: Date.now() })); } catch (e) {}
       goZone(w.id);
     }, ms + 80);
   }
@@ -1249,8 +1302,9 @@ function initNeighbours() {
     ready(obj) {                                         // le monde affiché d'abord, ses voisins ensuite
       main = obj;
       if (ghost) { scene.remove(ghost); ghost = null; }
-      if (shown) { shown = false; show(true); }          // sa mer découpée vient d'arriver : on la masque aussi
+      if (shown) { const m = shown; shown = 0; show(m); }   // sa mer découpée vient d'arriver : on la masque aussi
       start();
+      if (doors.length && hasProgress()) loadAllZones().then(labelProgress);   // le % des passages, même sans monde voisin
     },
     click(ev) { const w = worldAt(ev); if (w) travel(w); },
     move(ev) {
@@ -1269,14 +1323,42 @@ function initNeighbours() {
     },
     update() {
       // en vue d'ensemble seulement : ni sur un étage, ni coupé en hauteur, ni sous l'eau
-      const overview = yMax >= 1e8 && cutPlane.constant >= 1e5, noButton = leaving || !overview;
-      if (toggle.hidden !== noButton) toggle.hidden = noButton;   // sur un étage ou en coupe, il n'y a rien à cacher
-      show(leaving || (wanted && overview && worlds.length > 0 && (deep || camera.position.y > SEA_Y + 1)));
+      // sur un étage ou en coupe d'un monde de surface, seuls les mondes souterrains voisins restent (le sous-sol de la Tour et sa zone secrète)
+      // passages : leur nom à l'entrée, si elle est à l'écran et à la hauteur affichée
+      const Wd = renderer.domElement.clientWidth, Hd = renderer.domElement.clientHeight;
+      for (const d of doors) {
+        let vis, x, y;
+        if (d.grey) {                                    // centré sur son monde gris : comme le nom de ce monde, gardé au bord de l'écran
+          vis = wanted && !leaving && d.grey.obj.visible;
+          if (vis) {
+            v.copy(d.at).project(camera); const behind = v.z > 1;
+            x = (behind ? 1 - v.x : v.x + 1) / 2 * Wd; y = Math.max(22, Math.min(Hd - 22, behind ? Hd - 22 : (1 - v.y) / 2 * Hd));
+          }
+        } else {
+          vis = wanted && !leaving && d.at.y >= yMin - 2 && d.at.y <= cutPlane.constant + 2;
+          if (vis) { v.copy(d.at).project(camera); vis = v.z < 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95; x = (v.x + 1) / 2 * Wd; y = (1 - v.y) / 2 * Hd; }
+        }
+        if (d.el.hidden === vis) d.el.hidden = !vis;
+        if (vis) {                                       // l'étiquette reste entière à l'écran, même si l'entrée est au bord
+          const half = (d.el.offsetWidth || 200) / 2 + 4; let X = Math.max(half, Math.min(Wd - half, x));
+          const Vr = renderer.domElement.getBoundingClientRect(), Fr = $('floors').getBoundingClientRect(), f0 = Fr.left - Vr.left, f1 = Fr.right - Vr.left;
+          if (Fr.width && y > Fr.top - Vr.top - 44 && y < Fr.bottom - Vr.top + 22 && X + half > f0 && X - half < f1) X = f0 > Wd / 2 ? f0 - half - 4 : f1 + half + 4;   // pas sous les étages
+          d.el.style.transform = `translate(${X.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+        }
+      }
+      const overview = yMax >= 1e8 && cutPlane.constant >= 1e5, lower = !deep && !overview && ids.some(id => !SURFACE.includes(id));
+      const noButton = leaving || !(overview || lower || doors.length);
+      if (toggle.hidden !== noButton) toggle.hidden = noButton;
+      show(leaving ? shown || 1 : !wanted || !worlds.length ? 0 : overview ? 1 : lower ? 2 : 0);   // même caméra sous la mer : les voisins restent
+      // sur un étage : seulement le monde souterrain à la hauteur de cet étage, pas ceux restés plus bas
+      if (shown === 2 && !leaving) worlds.forEach(w => { const on = w.under && w.box.max.y >= yMin && w.box.min.y <= cutPlane.constant; if (w.obj.visible !== on) w.obj.visible = on; });
       if (!shown || leaving) { worlds.forEach(w => { if (!w.el.hidden) w.el.hidden = true; }); return; }
       const W = renderer.domElement.clientWidth, H = renderer.domElement.clientHeight;
       taken.length = 0;
       const V = renderer.domElement.getBoundingClientRect(), F = $('floors').getBoundingClientRect(), C = $('compass').getBoundingClientRect(), T = toggle.getBoundingClientRect();   // étages, boussole et bouton restent dégagés
       for (const w of worlds) {
+        // monde gris qui a aussi un passage : seule l'étiquette du passage, à l'entrée
+        if (!w.obj.visible || doors.some(d => d.id === w.id && !d.entree)) { if (!w.el.hidden) w.el.hidden = true; continue; }
         v.copy(w.at).project(camera);
         const behind = v.z > 1;                         // derrière la caméra : la projection est inversée
         const x = (behind ? 1 - v.x : v.x + 1) / 2 * W, half = (w.el.offsetWidth || 170) / 2 + 4;
@@ -1297,7 +1379,7 @@ function initNeighbours() {
     },
   };
 }
-const neighbours = NEXT.length ? initNeighbours() : null;
+const neighbours = NEXT.length || DOORS.length ? initNeighbours() : null;
 function resize() { const v = $('view'), w = v.clientWidth || innerWidth, h = v.clientHeight || innerHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 // boussole du jeu : le nord est l'axe +X, l'est l'axe +Z (l'entrée du mausolée est à l'est du camp de départ).
