@@ -61,7 +61,10 @@ ZONES = {
   # île d'automne et château : modèles du dossier OtherWorld
   'automne': dict(levels=['500_AUT', '510_AUT_droptunnel'], exclude=EXS + r'|Grass|gd_plant|FallenLeaves|gd_moss',
               px=36.0, samp=7.0, min_sep=1200, merge_gap=1500, start_all=True,
-              frame_pct=0),   # le terrain clairsemé de l'est (jusqu'à x = -17 m) tombait dans la marge écartée : image coupée à droite
+              frame_pct=0,   # le terrain clairsemé de l'est (jusqu'à x = -17 m) tombait dans la marge écartée : image coupée à droite
+              # boîte (cm, repère du jeu ; aussi pour la 3D) : celle tirée des objets s'arrêtait à x = -30 m, alors que le terrain
+              # (OW_Env_00 et OW_Env_03) va jusqu'à x = +19 m ; des morceaux entiers de l'est manquaient en 2D et en 3D
+              box=[[-96000, -20000, -60000], [5000, 92000, 8000]]),
   'chateau': dict(levels=['600_Castle', '610_Castle_Ext'], exclude=EXS, px=12.5, samp=3.0, min_sep=800, merge_gap=1000, start_all=False),
   # Tour du Savoir (vue 3D) : le gros œuvre de la tour est dans 070_UpperShell ; les modèles de la bibliothèque exportés déjà placés sont ajoutés par build3d.py
   'tour-du-savoir': dict(levels=['300_LIB', '310_LIB_exterior', '320_LIB_basement', '070_UpperShell'],
