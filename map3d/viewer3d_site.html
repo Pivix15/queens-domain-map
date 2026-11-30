@@ -327,9 +327,13 @@ $('zonePage').href = 'mondes/' + zid + '.html';
 $('to2d').href = $('to2d').getAttribute('href').split('#')[0] + '#' + zid;   // garde la langue de la page
 // version des modèles (scene.glb, voisin.glb) : à changer quand ils changent, le .htaccess les garde 30 jours en cache
 const MODELS_V = '20261130';
+// un monde refait seul : son propre numéro, pour ne pas faire retélécharger tous les autres
+const MODELS_V_ZONE = { automne: '20261130b' };
+const modelsV = id => MODELS_V_ZONE[id] || MODELS_V;
 const SURFACE = ['ile', 'marchand', 'aquatique', 'tour-du-savoir'];   // mondes de surface, visibles les uns depuis les autres
 // vu d'un monde souterrain, un monde de surface ajoute sa partie sous l'eau qui le touche (voisin-bas.glb, map3d/make_neighbours.py)
 const BELOW = { aquatique: ['sz-aquatique'] };
+const WATER_HOLES = { automne: [[-61, 149, 21]] };   // ouverture du Monde antique au-dessus du puits du Registre du péché
 // mondes souterrains montrés aussi en vue d'ensemble d'un monde de surface (sinon seulement sur ses étages)
 const OVERVIEW = { 'tour-du-savoir': ['sz-tour'] };
 // souterrains : des paires que le jeu charge ensemble, qui se touchent et qui restent lisibles côte à côte
@@ -349,6 +353,8 @@ const DOORS = PHONE ? [] : [
   ['mausolee', 'sz-mausolee', [-59.6, -70.9, 161.7]], ['sz-mausolee', 'mausolee', [-59.6, -70.9, 161.7]],
   ['sz-mausolee', 'foret', [-45.4, -161.4, 112.7]],   // la sortie du bas du Mausolée profond descend vers le Val verdoyant
   ['foret', 'ros', [24.8, -156.1, 60.1]], ['ros', 'foret', [24.8, -156.1, 60.1]],
+  ['ros', 'automne', [-61.1, -333.7, 146.1]],   // le haut du puits à grille, juste sous l'ouverture du Monde antique
+  ['automne', 'ros', [-61, -336, 149], 'entree'],   // l'ouverture à l'est du Monde antique, au-dessus du puits du Registre du péché
   ['foret', 'prison', [122, -163, -30]], ['prison', 'foret', [141, -59, -25]],
   ['marais', 'sz-aquatique', [-101.8, -57.1, -351.8]],          // depuis la zone aquatique, la Caverne reste en gris
   // entrée de la grotte sur la plage du Temple, où part le tunnel : 'entree' garde la zone grise et l'étiquette à l'entrée
@@ -357,7 +363,7 @@ const DOORS = PHONE ? [] : [
 // dans un seul sens : depuis le Mausolée, ce que ses sorties rejoignent (tunnel vers le Monde antique, Prison et Sanctuaire
 // à l'est, et le Mausolée profond, en plus de son passage) ; vu de ces mondes, le Mausolée entier ferait un amas.
 // Depuis le Val verdoyant, le Registre du péché et la Prison, en plus de leurs passages ; depuis le Sanctuaire, le Mausolée
-const ONE_WAY = { mausolee: ['automne', 'prison', 'hod', 'sz-mausolee'], foret: ['ros', 'prison'], hod: ['mausolee'], 'sz-mausolee': ['mausolee', 'foret'], ros: ['foret'] };
+const ONE_WAY = { mausolee: ['automne', 'prison', 'hod', 'sz-mausolee'], foret: ['ros', 'prison'], hod: ['mausolee'], 'sz-mausolee': ['mausolee', 'foret'], ros: ['foret'], automne: ['ros'] };   // Monde antique : le puits du Registre sous son ouverture
 const NEXT = PHONE ? [] : [...new Set([...(SURFACE.includes(zid) ? SURFACE.filter(id => id !== zid) : []),
   ...UNDER.filter(p => p.includes(zid)).map(p => p[0] === zid ? p[1] : p[0]).filter(id => !DOORS.some(d => d[1] === id && !d[3])), ...(ONE_WAY[zid] || [])])];
 // on arrive d'un monde voisin : la caméra reprend la vue où le vol s'est arrêté
@@ -631,7 +637,7 @@ async function loadModel(retry) {
     buf = buf.buffer;
   } else {
     $('load').textContent = 'Chargement du modèle…';
-    buf = await fetchProgress(DIR + 'scene.glb?v=' + MODELS_V, 'Chargement du modèle…', opts);   // v= : à changer quand les scene.glb changent (le .htaccess les garde 30 jours en cache)
+    buf = await fetchProgress(DIR + 'scene.glb?v=' + modelsV(zid), 'Chargement du modèle…', opts);   // v= : à changer quand les scene.glb changent (le .htaccess les garde 30 jours en cache)
     $('load').textContent = 'Préparation de la scène…';
   }
   } catch (e) { modelLoading = false; loadFailed(e); return; }
@@ -643,6 +649,17 @@ async function loadModel(retry) {
       // matériau par défaut d'Unreal : surfaces de blocage invisibles en jeu (ex. le mur courbe du cimetière de l'île)
       // murs invisibles, et décor du boss (aplats bruns lisses autour de son arène) : rien que le joueur voie comme une paroi
       if (o.material.name === 'WorldGridMaterial' || o.material.name === 'Boss_Env_PPC_MI') { o.visible = false; return; }
+      // Registre du péché : la nappe d'eau au fond du puits cache la vue d'en dessous
+      if (zid === 'ros' && o.material.name === 'eau') { o.visible = false; return; }
+      // trous dans l'eau (x, z, rayon en m) : le Monde antique a une ouverture vers le Registre du péché, que la nappe recouvrait
+      if (WATER_HOLES[zid] && o.material.name === 'eau') {
+        const NL = String.fromCharCode(10);
+        o.material.onBeforeCompile = s => {
+          s.vertexShader = 'varying vec3 vWp;' + NL + s.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>' + NL + 'vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+          s.fragmentShader = 'varying vec3 vWp;' + NL + s.fragmentShader.replace('void main() {', 'void main() {' + NL +
+            WATER_HOLES[zid].map(([x, z, r]) => 'if (distance(vWp.xz, vec2(' + x.toFixed(1) + ', ' + z.toFixed(1) + ')) < ' + r.toFixed(1) + ') discard;').join(NL));
+        };
+      }
       if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
       // le côté visible des surfaces du jeu est le dos des faces du modèle (symétrie Unreal -> three.js) :
       // on n'affiche que ce côté, comme dans le jeu. Un plafond de grotte vu d'en haut disparaît, les sols restent.
@@ -1249,7 +1266,7 @@ function initNeighbours() {
   sea.rotation.x = -Math.PI / 2; sea.position.set(60, SEA_Y, 50); sea.renderOrder = 1; sea.visible = false; scene.add(sea);
 
   async function loadLight(id, mix, under, file = 'voisin') {
-    const obj = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('tiles3d/' + id + '/' + file + '.glb?v=' + MODELS_V)).scene, meshes = [];
+    const obj = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('tiles3d/' + id + '/' + file + '.glb?v=' + modelsV(id))).scene, meshes = [];
     obj.updateMatrixWorld(true);
     obj.traverse(o => {
       if (!o.isMesh) return;
@@ -1453,7 +1470,7 @@ function initNeighbours() {
       const V = renderer.domElement.getBoundingClientRect(), F = $('floors').getBoundingClientRect(), C = $('compass').getBoundingClientRect(), T = toggle.getBoundingClientRect();   // étages, boussole et bouton restent dégagés
       for (const w of worlds) {
         // monde gris qui a aussi un passage : seule l'étiquette du passage, à l'entrée
-        if (!w.obj.visible || doors.some(d => d.id === w.id && !d.entree)) { if (!w.el.hidden) w.el.hidden = true; continue; }
+        if (!w.obj.visible || doors.some(d => d.id === w.id && (!d.entree || !d.el.hidden))) { if (!w.el.hidden) w.el.hidden = true; continue; }
         v.copy(w.at).project(camera);
         const behind = v.z > 1;                         // derrière la caméra : la projection est inversée
         const x = (behind ? 1 - v.x : v.x + 1) / 2 * W, half = (w.el.offsetWidth || 170) / 2 + 4;
