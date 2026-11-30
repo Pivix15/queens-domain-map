@@ -502,6 +502,16 @@ scene.background = new THREE.Color(0x0f131d);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.3, 5000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.zoomToCursor = true;   // la molette rapproche vers ce qui est sous le curseur
+// la caméra orbite autour d'un point : en s'en approchant, zoom et déplacement ralentissaient jusqu'à presque s'arrêter.
+// Sous NEAR mètres, ce point avance devant la caméra : on continue d'avancer à vitesse régulière
+const NEAR = 8, _ahead = new THREE.Vector3();
+function keepAhead() {
+  const d = camera.position.distanceTo(controls.target);
+  if (d >= NEAR || d < 1e-6) return;
+  _ahead.subVectors(controls.target, camera.position).normalize().multiplyScalar(NEAR - d);
+  controls.target.add(_ahead);
+}
 scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a3326, 1.2));
 const sun = new THREE.DirectionalLight(0xfff1dd, 1.5); sun.position.set(-120, 220, -90); scene.add(sun);
 const lo = new THREE.Vector3(...zone.box.lo), hi = new THREE.Vector3(...zone.box.hi);
@@ -1391,7 +1401,7 @@ function updateCompass() {
   lastTurn = turn; rose.setAttribute('transform', 'rotate(' + turn + ')');
   rose.querySelectorAll('text').forEach(t => t.setAttribute('transform', 'rotate(' + -turn + ' ' + t.getAttribute('x') + ' ' + t.getAttribute('y') + ')'));
 }
-renderer.setAnimationLoop(() => { if (lavaTex) lavaTex.offset.set(performance.now() * 0.000012, performance.now() * 0.000007); stepFly(); stepKeys(); controls.update(); updateSection(); if (neighbours) { neighbours.update(); neighbours.render(); } else renderer.render(scene, camera); updateCompass(); });
+renderer.setAnimationLoop(() => { if (lavaTex) lavaTex.offset.set(performance.now() * 0.000012, performance.now() * 0.000007); stepFly(); stepKeys(); controls.update(); if (!fly) keepAhead(); updateSection(); if (neighbours) { neighbours.update(); neighbours.render(); } else renderer.render(scene, camera); updateCompass(); });
 </script>
 </body>
 </html>

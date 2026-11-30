@@ -35,6 +35,9 @@ def dek_texture():
         img = np.array([22, 52, 50], np.float32) * (1 - t) + np.array([70, 128, 118], np.float32) * t
         _dek.append(np.clip(img * (1 - hole) + np.array([95, 200, 180], np.float32) * hole, 0, 255).astype(np.uint8))
     return _dek[0]
+# morceaux qui flottent sans rien autour : (zone, matériau) -> hauteur (m) au-dessus de laquelle on les retire.
+# Île : un bloc de BeaconBricks seul à 115 m, au-dessus du phare (qui s'arrête vers 78 m)
+DROP = {('ile', 'BeaconBricks'): 90}
 _texture = texture
 def texture(mat):
     return dek_texture() if mat in DEK_MATS else _texture(mat)
@@ -123,6 +126,8 @@ for mat, parts in groups.items():
     # repère Unreal (cm, Z en haut) -> repère three.js (m, Y en haut) : (x, z, y) / 100 ; la symétrie inverse le sens des triangles
     pos = (np.stack([V[:, 0], V[:, 2], V[:, 1]], 1) / 100.0).astype(np.float32)
     F = F[:, [0, 2, 1]].astype(np.uint32)
+    if (zid, mat) in DROP:
+        F = F[pos[F][:, :, 1].mean(1) <= DROP[(zid, mat)]]
     # normales lissées par sommet
     n = np.cross(pos[F[:, 1]] - pos[F[:, 0]], pos[F[:, 2]] - pos[F[:, 0]])
     nrm = np.zeros_like(pos); np.add.at(nrm, F[:, 0], n); np.add.at(nrm, F[:, 1], n); np.add.at(nrm, F[:, 2], n)
