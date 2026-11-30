@@ -195,6 +195,8 @@ PAGE_3D = [
     ("'chargée le '", "'loaded on '"), (": 'chargée';", ": 'loaded';"), ("'Sauvegarde ' + when", "'Save ' + when"),
     ("'Chargement du modèle… '", "'Loading model… '"), ("'Chargement du modèle…'", "'Loading model…'"),
     ("'Préparation de la scène…'", "'Preparing the scene…'"), ("Le modèle n\\'a pas pu être chargé.", 'The model could not be loaded.'),
+    ("Toujours bloqué ? Appuie sur <kbd>Ctrl</kbd> + <kbd>F5</kbd> (<kbd>Cmd</kbd> + <kbd>Maj</kbd> + <kbd>R</kbd> sur Mac) pour recharger la page sans le cache.",
+     "Still stuck? Press <kbd>Ctrl</kbd> + <kbd>F5</kbd> (<kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd> on Mac) to reload the page without the cache."),
     ("' · déjà fait'", "' · already done'"),
     ('<span id="cft">Trouvé</span>', '<span id="cft">Found</span>'),
     ("'Pas fait (corrigé à la main)' : 'Fait (d\\'après ta sauvegarde)') : 'Trouvé'", "'Not done (fixed by hand)' : 'Done (from your save)') : 'Found'"), ("' · étage '", "' · floor '"), ("'Aucun objet trouvé.'", "'No item found.'"),
