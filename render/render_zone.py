@@ -60,7 +60,8 @@ ZONES = {
               exclude=EXS, px=15.0, samp=3.0, min_sep=800, merge_gap=1000, start_all=True),
   # île d'automne et château : modèles du dossier OtherWorld
   'automne': dict(levels=['500_AUT', '510_AUT_droptunnel'], exclude=EXS + r'|Grass|gd_plant|FallenLeaves|gd_moss',
-              px=36.0, samp=7.0, min_sep=1200, merge_gap=1500, start_all=True),
+              px=36.0, samp=7.0, min_sep=1200, merge_gap=1500, start_all=True,
+              frame_pct=0),   # le terrain clairsemé de l'est (jusqu'à x = -17 m) tombait dans la marge écartée : image coupée à droite
   'chateau': dict(levels=['600_Castle', '610_Castle_Ext'], exclude=EXS, px=12.5, samp=3.0, min_sep=800, merge_gap=1000, start_all=False),
   # Tour du Savoir (vue 3D) : le gros œuvre de la tour est dans 070_UpperShell ; les modèles de la bibliothèque exportés déjà placés sont ajoutés par build3d.py
   'tour-du-savoir': dict(levels=['300_LIB', '310_LIB_exterior', '320_LIB_basement', '070_UpperShell'],
@@ -175,7 +176,8 @@ for n, M, T, kind in pl:
 log(len(raw), 'primitives dans le cadre |', skipped, 'objets techniques ou hors zone écartés')
 # cadre serré sur le décor réellement présent
 allv = np.vstack([V[::max(1, len(V) // 2000)] for V, _, _, mat in raw if not WATERMAT.search(mat)])
-flo = np.maximum(np.percentile(allv, 0.05, axis=0) - 1000, lo); fhi = np.minimum(np.percentile(allv, 99.95, axis=0) + 1000, hi)
+FP = Z.get('frame_pct', 0.05)   # part des sommets extrêmes écartée du cadre (0 : tout le décor)
+flo = np.maximum(np.percentile(allv, FP, axis=0) - 1000, lo); fhi = np.minimum(np.percentile(allv, 100 - FP, axis=0) + 1000, hi)
 X0, Y0 = float(np.floor(flo[0] / 100) * 100), float(np.floor(flo[1] / 100) * 100)
 PXF = Z['px']; WF = int(np.ceil((fhi[0] - X0) / PXF)); HF = int(np.ceil((fhi[1] - Y0) / PXF))
 SS = 2; PX = PXF / SS; W, H = WF * SS, HF * SS

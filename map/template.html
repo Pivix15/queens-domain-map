@@ -460,7 +460,7 @@ canvas.drag { cursor: grabbing; }
     z.plan.bands.forEach(function (b) {
       var im = new Image();
       im.onload = function () { b.img = im; if (ZONES[S.zone] === z) schedulePlan(); };
-      im.src = z.plan.dir + b.f;
+      im.src = z.plan.dir + b.f + (z.plan.v ? '?v=' + z.plan.v : '');   // v : à changer quand les images du plan changent (cache de 30 jours)
     });
   }
   function schedulePlan() { clearTimeout(planTimer); planTimer = setTimeout(composePlan, 70); }
