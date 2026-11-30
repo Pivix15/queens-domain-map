@@ -322,6 +322,8 @@ $('znext').addEventListener('click', () => goZone(ZLIST[(zi + 1) % ZLIST.length]
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== zid) location.reload(); });
 $('zonePage').href = 'mondes/' + zid + '.html';
 $('to2d').href = $('to2d').getAttribute('href').split('#')[0] + '#' + zid;   // garde la langue de la page
+// version des modèles (scene.glb, voisin.glb) : à changer quand ils changent, le .htaccess les garde 30 jours en cache
+const MODELS_V = '20261130';
 const SURFACE = ['ile', 'marchand', 'aquatique', 'tour-du-savoir'];   // mondes de surface, visibles les uns depuis les autres
 // vu d'un monde souterrain, un monde de surface ajoute sa partie sous l'eau qui le touche (voisin-bas.glb, map3d/make_neighbours.py)
 const BELOW = { aquatique: ['sz-aquatique'] };
@@ -624,7 +626,7 @@ async function loadModel(retry) {
     buf = buf.buffer;
   } else {
     $('load').textContent = 'Chargement du modèle…';
-    buf = await fetchProgress(DIR + 'scene.glb?v=20261124', 'Chargement du modèle…', opts);   // v= : à changer quand les scene.glb changent (le .htaccess les garde 30 jours en cache)
+    buf = await fetchProgress(DIR + 'scene.glb?v=' + MODELS_V, 'Chargement du modèle…', opts);   // v= : à changer quand les scene.glb changent (le .htaccess les garde 30 jours en cache)
     $('load').textContent = 'Préparation de la scène…';
   }
   } catch (e) { modelLoading = false; loadFailed(e); return; }
@@ -1221,7 +1223,7 @@ function initNeighbours() {
   sea.rotation.x = -Math.PI / 2; sea.position.set(60, SEA_Y, 50); sea.renderOrder = 1; sea.visible = false; scene.add(sea);
 
   async function loadLight(id, mix, under, file = 'voisin') {
-    const obj = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('tiles3d/' + id + '/' + file + '.glb')).scene, meshes = [];
+    const obj = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('tiles3d/' + id + '/' + file + '.glb?v=' + MODELS_V)).scene, meshes = [];
     obj.updateMatrixWorld(true);
     obj.traverse(o => {
       if (!o.isMesh) return;
