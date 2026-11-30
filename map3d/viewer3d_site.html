@@ -293,7 +293,7 @@ body.dropping #view::after { content: 'Dépose ta sauvegarde (World0.sav, World1
       <ul class="cats" id="cats"></ul>
       <div class="btns"><button id="reset" type="button">Recentrer</button><button id="top" type="button">Vue de dessus</button></div>
     </div>
-    <div class="foot"><p><b>Souris</b> : clic gauche tourner · clic droit déplacer · molette zoom · clic sur un point : vue de dessus sur l'objet<br>
+    <div class="foot"><p><b>Souris</b> : clic gauche tourner · clic droit déplacer · molette zoom · clic sur un point : vue de dessus sur l'objet · clic molette sur un point : fait / pas fait<br>
   <b>Clavier</b> : ZQSD (WASD en QWERTY) ou flèches se déplacer · A / E tourner (Q / E en QWERTY) · R / F zoom · Maj accélère · Espace vue de dessus<br>
   <b>Vue FPS</b> (bouton en bas) : glisser regarder autour · molette ou ZQSD avancer où l'on regarde · Espace monter · Ctrl descendre<span id="fhelp"> · Page préc. / suiv. changer d'étage · Échap tout voir</span></p></div>
     <div class="support"><p>Un problème ou une idée&nbsp;? Contacte <b>Leny15</b> sur Discord&nbsp;:</p><a href="https://discord.gg/n5nVh8qafs" target="_blank" rel="noopener">Rejoindre le Discord</a></div>
@@ -763,17 +763,20 @@ function selectMarker(m) {
 // case « Trouvé » : coche un objet à la main, ou décoche un objet que la sauvegarde donne fait à tort
 // un défi a plusieurs zones de fin sur la carte : elles se cochent ensemble et comptent une fois
 function twins(p, pois) { return p.c === 'challenge' ? pois.filter(q => q.c === p.c && q.n === p.n) : [p]; }
-$('cf').addEventListener('change', () => {
-  const m = selected; if (!m) return; const p = m.userData;
+// fait / pas fait : la case de la fiche, ou un clic molette sur le point (qui n'ouvre pas la fiche)
+function setMarkerDone(m, done, open) {
+  if (!m) return; const p = m.userData;
   const group = twins(p, zone.pois);
   for (const q of group) {
-    if ($('cf').checked) { delete unfound[q.id]; if (!bySave(q)) found[q.id] = 1; }
+    if (done) { delete unfound[q.id]; if (!bySave(q)) found[q.id] = 1; }
     else { delete found[q.id]; if (bySave(q)) unfound[q.id] = q.k.filter(hasKey); }
   }
   try { localStorage.setItem('neasied-found', JSON.stringify(found)); localStorage.setItem('neasied-unfound', JSON.stringify(unfound)); } catch (e) {}
   markers.forEach(o => { if (group.includes(o.userData)) { o.material.map = markerTex(o.userData); o.material.needsUpdate = true; } });
-  updateCounts(); refresh(); renderProg(); selectMarker(m);
-});
+  updateCounts(); refresh(); renderProg();
+  if (open || selected === m) selectMarker(m);
+}
+$('cf').addEventListener('change', () => setMarkerDone(selected, $('cf').checked, true));
 let yMin = -1e9, yMax = 1e9;     // tranche de hauteur affichée (étage choisi)
 function matches(p) { const q = $('q').value.trim().toLowerCase(); return on[p.c] && (!q || p.n.toLowerCase().includes(q)); }
 function refresh() {
@@ -853,7 +856,7 @@ if (fl.length > 1) {
     }
     refresh();
   };
-  $('fall').addEventListener('click', () => { pickFloor(-1); frame(false); });
+  $('fall').addEventListener('click', () => pickFloor(-1));   // la caméra reste où elle est ; « Recentrer » recadre tout le monde
   floorStep = d => { const cur = btns.findIndex(b => b.classList.contains('on')); const n = cur < 0 ? (d > 0 ? 0 : fl.length - 1) : cur + d; if (n >= 0 && n < fl.length) pickFloor(n); };
   setCut(1e6);
 } else { $('fhelp').hidden = true; }
@@ -1094,6 +1097,24 @@ renderer.domElement.addEventListener('pointerup', ev => {
   if (m) goTo(m);
   else if (neighbours && ev.button === 0) neighbours.click(ev);
 });
+// clic molette sur un point : fait / pas fait, sans bouger la caméra (capté avant le zoom de la molette de la caméra orbite)
+let midDown = null;
+renderer.domElement.addEventListener('pointerdown', ev => {
+  if (ev.button !== 1) return;
+  const m = pick(ev); if (!m) return;
+  midDown = { m, x: ev.clientX, y: ev.clientY, id: ev.pointerId };
+  ev.preventDefault(); ev.stopImmediatePropagation();
+}, true);
+renderer.domElement.addEventListener('pointerup', ev => {
+  if (ev.button !== 1 || !midDown || midDown.id !== ev.pointerId) return;
+  const d = midDown; midDown = null;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) <= 4 && pick(ev) === d.m) setMarkerDone(d.m, !isDone(d.m.userData));
+}, true);
+renderer.domElement.addEventListener('pointercancel', () => { midDown = null; });
+// pas de défilement automatique du navigateur au clic molette sur la carte
+renderer.domElement.addEventListener('mousedown', ev => { if (ev.button === 1) ev.preventDefault(); });
+renderer.domElement.addEventListener('auxclick', ev => { if (ev.button === 1) ev.preventDefault(); });
 $('cx').addEventListener('click', () => selectMarker(null));
 controls.addEventListener('start', () => { fly = null; });
 
