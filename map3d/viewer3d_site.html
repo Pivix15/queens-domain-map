@@ -231,10 +231,11 @@ body.dropping #view::after { content: 'Dépose ta sauvegarde (World0.sav, World1
   #floors { left: auto; right: 12px; top: auto; bottom: 12px; max-height: 40%; }
 }
 </style>
+<!-- three.js 0.160.0 hébergé avec le site (lib/three) : pas de script venu d'un autre serveur -->
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  "three": "./lib/three/three.module.js",
+  "three/addons/": "./lib/three/addons/"
 } }
 </script>
 </head>

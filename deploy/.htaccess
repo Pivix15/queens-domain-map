@@ -3,6 +3,9 @@ RewriteEngine On
 RewriteCond %{HTTPS} off
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
+# Pas de liste des fichiers quand on ouvre un dossier (/tiles3d/, /tiles/...)
+Options -Indexes
+
 # Types des fichiers de la carte
 AddType image/webp .webp
 AddType model/gltf-binary .glb
@@ -26,6 +29,11 @@ AddType model/gltf-binary .glb
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  # le navigateur retient que le site est toujours en HTTPS (1 an), même si on tape http://
+  Header always set Strict-Transport-Security "max-age=31536000"
+  # aucun autre site ne peut afficher celui-ci dans un cadre (piège à clics) ; ni plugin, ni <base> détourné.
+  # Volontairement sans règle sur les scripts : les pages en ont dans le HTML même
+  Header always set Content-Security-Policy "frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
 </IfModule>
 
 # Fichier lu par Chrome avant de précharger le site (/.well-known/traffic-advice) : il doit avoir ce type
