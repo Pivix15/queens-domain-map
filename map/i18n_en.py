@@ -181,6 +181,7 @@ PAGE_3D = [
     ('>Tout afficher<', '>Show all<'), ('>Tout masquer<', '>Hide all<'),
     ('>Cacher les mondes voisins<', '>Hide neighbouring worlds<'), ('>Afficher les mondes voisins<', '>Show neighbouring worlds<'),
     ('<span class="show">Vue FPS</span><span class="hide">Vue orbite</span>', '<span class="show">FPS view</span><span class="hide">Orbit view</span>'),
+    ('Astuce : un clic molette sur un point le coche sans ouvrir sa fiche.', 'Tip: middle-click a marker to tick it without opening its card.'),
     ("<b>Vue FPS</b> (bouton en bas) : glisser regarder autour · molette ou ZQSD avancer où l'on regarde · Espace monter · Ctrl descendre",
      '<b>FPS view</b> (button at the bottom): drag to look around · wheel or WASD move where you look · Space up · Ctrl down'),
     ("' — clique pour y aller'", "' — click to go there'"),

@@ -230,6 +230,7 @@ canvas.drag { cursor: grabbing; }
 .card dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .card .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .card label { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 500; }
+.card .tip-mid { margin: 4px 0 0; font-size: 12px; color: var(--dim); }
 .card input { accent-color: var(--gold); width: 16px; height: 16px; margin: 0; }
 
 @media (max-width: 760px) {
@@ -352,6 +353,7 @@ canvas.drag { cursor: grabbing; }
       <dt>Nom interne</dt><dd id="cName"></dd>
     </dl>
     <label><input id="cFound" type="checkbox"> <span id="cFoundTxt">Trouvé</span></label>
+    <p class="tip-mid">Astuce : un clic molette sur un point le coche sans ouvrir sa fiche.</p>
   </div>
 </main>
 <script id="data" type="application/json">__DATA__</script>
@@ -767,8 +769,13 @@ canvas.drag { cursor: grabbing; }
   function up(e) {
     var p = pos(e), was = ptrs[e.pointerId]; delete ptrs[e.pointerId]; pinch = 0;
     if (!Object.keys(ptrs).length) canvas.classList.remove('drag');
-    if (was && moved < 5) select(pick(p.x, p.y));
+    if (!was || moved >= 5) return;
+    if (e.button === 1) { var q = pick(p.x, p.y); if (q) setDone(q, !isDone(ZONES[S.zone], q)); }   // clic molette : fait / pas fait
+    else select(pick(p.x, p.y));
   }
+  // pas de défilement automatique du navigateur au clic molette sur la carte
+  canvas.addEventListener('mousedown', function (e) { if (e.button === 1) e.preventDefault(); });
+  canvas.addEventListener('auxclick', function (e) { if (e.button === 1) e.preventDefault(); });
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', function (e) { delete ptrs[e.pointerId]; pinch = 0; canvas.classList.remove('drag'); });
   canvas.addEventListener('pointerleave', function () { $('tip').style.display = 'none'; if (S.hover) { S.hover = null; draw(); } });
@@ -787,15 +794,18 @@ canvas.drag { cursor: grabbing; }
     card.style.display = 'flex'; draw();
   }
   $('cClose').addEventListener('click', function () { select(null); });
-  $('cFound').addEventListener('change', function () {
-    if (!S.sel) return; var z = ZONES[S.zone], on = this.checked;
-    twins(z, S.sel).forEach(function (p) {
+  // fait / pas fait : la case de la fiche, ou un clic molette sur le point (qui n'ouvre pas la fiche)
+  function setDone(q, on) {
+    if (!q) return; var z = ZONES[S.zone];
+    twins(z, q).forEach(function (p) {
       var k = key(z, p);
       if (on) { delete unfound[k]; if (!saveDone[k]) found[k] = 1; }
       else { delete found[k]; if (saveDone[k]) unfound[k] = (p[7] || []).filter(function (x) { return saveHave && hasKey(saveHave, x); }); }
     });
-    saveFound(); saveUnfound(); refresh(); renderProg(); select(S.sel);
-  });
+    saveFound(); saveUnfound(); refresh(); renderProg();
+    if (S.sel) select(S.sel); else draw();
+  }
+  $('cFound').addEventListener('change', function () { setDone(S.sel, this.checked); });
 
   // --- lecture de World0.sav (format GVAS d'Unreal Engine 4) ---
   function readSave(buf) {
