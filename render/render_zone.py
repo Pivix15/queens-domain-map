@@ -46,7 +46,9 @@ ZONES = {
   # et le bord de la forêt des profondeurs, qui touche le bas de la zone bleue (même hauteur, à une vingtaine de mètres)
   'dekanima': dict(levels=['760_Dekanima', '760_SZ_AUT', '780_SZ_Depths', '070_UpperShell'],
               level_filter={'070_UpperShell': r'^(Ros_Exterior_SM|SZ_Part_S1_00_SM)$'},
-              exclude=EXS + r'|Grass|gd_grass|PPC|fog|SKYLIGHT', px=10.0, samp=2.5, min_sep=700, merge_gap=1000, start_all=True),
+              exclude=EXS + r'|Grass|gd_grass|PPC|fog|SKYLIGHT', px=10.0, samp=2.5, min_sep=700, merge_gap=1000, start_all=True,
+              # cadre et hauteurs (cm) du plan d'origine : l'export du jeu de décembre ajoute des décors loin autour et jusqu'à -399 m
+              box=[[-4700, -1200, -20200], [8140, 16670, -3200]], zcut=True),
   'ros': dict(levels=['760_SZ_AUT', '070_UpperShell'], level_filter={'070_UpperShell': r'^Ros_Exterior_SM$'},
               exclude=EXS, px=15.0, samp=3.5, min_sep=900, merge_gap=1200, start_all=True),
   'marais': dict(levels=['770_SZ_Swamp', '070_UpperShell'], level_filter={'070_UpperShell': r'^(SZ_Part_S1_SwampZone_SM|SZ_Part_S1_SwampEntree_SM|SZ_Swamp_SipehaShrine_SM)$'},
@@ -141,6 +143,25 @@ def texture(mat):
                 break
     tcache[mat] = img
     return img
+# arbres de Dekanima : leur matériau n'a pas de texture de base (en jeu, ils reflètent un décor bleu-vert) ;
+# on fabrique une texture répétable : motif gris du jeu teinté bleu-vert, trous des masques en taches lumineuses.
+# Même texture en 2D et en 3D (build3d.py passe par cette fonction)
+DEK_MATS = {'Dekanima_MA_Inst', 'Dekanima_MI_Dissolve', 'Dekanima_Full_MI'}
+_dek = []
+def dek_texture():
+    from PIL import ImageFilter
+    if not _dek:
+        base = np.asarray(Image.open(png['Dekanima_Tile_00_tx']).convert('L').resize((512, 512)), np.float32) / 255
+        r, g, _ = [np.asarray(c, np.float32) / 255 for c in Image.open(png['Dekanima_Tile_Masks_tx']).convert('RGB').resize((512, 512)).split()]
+        hole = Image.fromarray((np.clip((0.13 - np.minimum(r, g)) / 0.08, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))
+        hole = np.asarray(hole, np.float32)[..., None] / 255
+        t = np.clip(base * 1.3, 0, 1)[..., None]
+        img = np.array([22, 52, 50], np.float32) * (1 - t) + np.array([70, 128, 118], np.float32) * t
+        _dek.append(np.clip(img * (1 - hole) + np.array([95, 200, 180], np.float32) * hole, 0, 255).astype(np.uint8))
+    return _dek[0]
+_texture = texture
+def texture(mat):
+    return dek_texture() if mat in DEK_MATS else _texture(mat)
 pcache = {}
 def prims(name):
     if name not in pcache:
@@ -170,11 +191,12 @@ raw, skipped = [], 0
 for n, M, T, kind in pl:
     if TECH.search(n) or (exclude and exclude.search(n)): skipped += 1; continue
     for pr in prims(n):
-        if kind == 'a' and texture(pr['mat']) is None: continue      # meubles sans texture : ignorés
+        if kind == 'a' and _texture(pr['mat']) is None: continue     # meubles sans texture du jeu : ignorés (la texture des arbres de Dekanima n'y compte pas, comme avant)
         if TECHMAT.search(pr['mat']): continue
         V = (pr['pos'] @ M.T + T).astype(np.float32)
         vmin, vmax = V.min(0), V.max(0)
         if vmax[0] < lo[0] or vmin[0] > hi[0] or vmax[1] < lo[1] or vmin[1] > hi[1]: continue
+        if Z.get('zcut') and (vmax[2] < lo[2] or vmin[2] > hi[2]): continue   # zcut : aussi les hauteurs de la boîte
         raw.append((V, pr['idx'], pr['uv'].astype(np.float32), pr['mat']))
 log(len(raw), 'primitives dans le cadre |', skipped, 'objets techniques ou hors zone écartés')
 # cadre serré sur le décor réellement présent
