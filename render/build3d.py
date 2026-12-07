@@ -40,10 +40,12 @@ for lv in Z['levels']:
 
 # cadre : points d'intérêt de la zone + marge
 dd = json.load(open(ROOT + '/map/data.json', encoding='utf-8'))
-zone = [z for z in dd['zones'] if z['id'] == zid][0]
-P = np.array([p[1:4] for p in zone['pois']], float)
-lo = np.percentile(P, 1, axis=0) - 6000; hi = np.percentile(P, 99, axis=0) + 6000
-lo[2] -= 4000; hi[2] += 6000
+# une zone sans objets dans data.json (le jeu entier) : son cadre vient de sa boîte
+zone = next((z for z in dd['zones'] if z['id'] == zid), None)
+if zone:
+    P = np.array([p[1:4] for p in zone['pois']], float)
+    lo = np.percentile(P, 1, axis=0) - 6000; hi = np.percentile(P, 99, axis=0) + 6000
+    lo[2] -= 4000; hi[2] += 6000
 if 'box' in Z: lo, hi = np.array(Z['box'][0], float), np.array(Z['box'][1], float)
 
 # modèles exportés déjà en coordonnées du monde (bibliothèque de la Tour) : ajoutés une seule fois, sans transformation
@@ -56,6 +58,17 @@ if Z.get('world_meshes'):
         Pp = np.vstack([q['pos'] for q in pr]); c = (Pp.min(0) + Pp.max(0)) / 2; e = Pp.max(0) - Pp.min(0)
         if c[0] > 15000 and max(e[0], e[1]) > 300: pl.append((n, np.eye(3), np.zeros(3), 'c'))
 groups = {}       # matériau -> listes de (V, F, UV)
+# jeu entier : les pièces des mondes dont le liquide est de la lave (lava_zones), reconnues à leur nom et leur place ;
+# seuls leur eau et leurs surfaces lava_mats deviennent de la lave (pas les mondes voisins dessous ou dessus)
+LAVA_KEYS = set()
+for lz in Z.get('lava_zones', []):
+    LZ = G['ZONES'][lz]
+    for lv in LZ['levels']:
+        rx = re.compile(LZ.get('level_filter', {}).get(lv, '.'))
+        js = G['MAPS'] + lv + '.json'
+        found = list(G['place'].placements(js)) + list(G['place'].actor_placements(js, set(G['mesh_file']))[0])
+        LAVA_KEYS |= {(n, tuple(np.round(T).astype(int))) for n, M, T in found if rx.search(n)}
+lava_piece = lambda n, T: (n, tuple(np.round(T).astype(int))) in LAVA_KEYS
 water_z = []
 CLUTTER = re.compile(r'(gd_plant|gd_pots|gd_grass|gd_moss|gd_vine|Rubble|Lib_Book_|^Book|Necro_Deco|Chain|^Pot_|or_pot|Candle|^Web_|Bug_|Deco_Stalag|Deco_Rock|Crate_Remnant|Barrel_Remnant|KE_Bag|Scroll|Paper|OW_MK_Tank|OW_MK_Generator|MachineBarrel|PipeSet|DS_Bottle|BigCrate|ElecLink|ElecNodeConnector)', re.I)
 for n, M, T, kind in pl:
@@ -70,10 +83,17 @@ for n, M, T, kind in pl:
             F = pr['idx']; a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
             tmn = np.minimum(np.minimum(a, b), c); tmx = np.maximum(np.maximum(a, b), c)
             keep = ((tmx >= lo) & (tmn <= hi)).all(1)
-            if keep.any(): groups.setdefault('__water__', []).append((V, F[keep], pr['uv']))
+            if keep.any():
+                # jeu entier : l'eau des mondes où c'est de la lave (lava_zones) va dans une surface à part
+                if LAVA_KEYS and lava_piece(n, T):
+                    groups.setdefault('__lava__', []).append((V, F[keep], pr['uv'])); keep = keep & False
+                if keep.any(): groups.setdefault('__water__', []).append((V, F[keep], pr['uv']))
             continue
         if kind == 'a' and texture(pr['mat']) is None: continue
         F = pr['idx']
+        # jeu entier : les surfaces « marais » (lava_mats) ne sont de la lave que dans les mondes de lava_zones (la Zone finale a la même)
+        if LAVA_KEYS and Z.get('lava_mats') and re.search(Z['lava_mats'], pr['mat']) and lava_piece(n, T):
+            groups.setdefault('__lava__', []).append((V, F, pr['uv'])); continue
         # on ne garde que les triangles dont le centre est dans le cadre
         c = (V[F[:, 0]] + V[F[:, 1]] + V[F[:, 2]]) / 3
         keep = ((c >= lo) & (c <= hi)).all(1)
@@ -112,13 +132,17 @@ for mat, parts in groups.items():
     n = np.cross(pos[F[:, 1]] - pos[F[:, 0]], pos[F[:, 2]] - pos[F[:, 0]])
     nrm = np.zeros_like(pos); np.add.at(nrm, F[:, 0], n); np.add.at(nrm, F[:, 1], n); np.add.at(nrm, F[:, 2], n)
     nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9); nrm = nrm.astype(np.float32)
-    tex = None if mat == '__water__' else texture(mat)
-    if mat == '__water__':
+    tex = None if mat in ('__water__', '__lava__') else texture(mat)
+    if mat == '__lava__':   # la vue 3D la peint en lave (matériau « lave »)
+        materials.append({'name': 'lave', 'pbrMetallicRoughness': {'baseColorFactor': [0.42, 0.08, 0.02, 1],
+                          'metallicFactor': 0.0, 'roughnessFactor': 0.85}, 'doubleSided': True})
+    elif mat == '__water__':
         materials.append({'name': 'eau', 'pbrMetallicRoughness': {'baseColorFactor': [0.06, 0.13, 0.17, 0.86],
                           'metallicFactor': 0.1, 'roughnessFactor': 0.35}, 'alphaMode': 'BLEND', 'doubleSided': True})
     elif tex is not None:
         im = Image.fromarray(tex)
-        if max(im.size) > 512: im.thumbnail((512, 512))
+        TP = Z.get('tex_px', 512)   # le jeu entier : textures plus petites
+        if max(im.size) > TP: im.thumbnail((TP, TP))
         b = io.BytesIO(); im.convert('RGB').save(b, 'JPEG', quality=82)
         images.append({'bufferView': add_view(b.getvalue()), 'mimeType': 'image/jpeg'})
         textures.append({'source': len(images) - 1, 'sampler': 0})
@@ -150,13 +174,16 @@ open(os.path.join(OUT, 'scene.glb'), 'wb').write(glb)
 if not os.environ.get('QD_NO_MESHOPT'):
     import subprocess
     tmp = os.path.join(OUT, 'scene-cc.glb')
-    subprocess.run('npx --yes gltfpack@0.22.0 -i "%s" -o "%s" -cc -km -kn' % (os.path.join(OUT, 'scene.glb'), tmp), shell=True, check=True, capture_output=True)
+    subprocess.run('npx --yes gltfpack@0.22.0 -i "%s" -o "%s" -cc -km -kn%s' % (os.path.join(OUT, 'scene.glb'), tmp, (' -si %s -slb' % Z['simplify']) if Z.get('simplify') else ''), shell=True, check=True, capture_output=True)
     os.replace(tmp, os.path.join(OUT, 'scene.glb'))
 
 # points d'intérêt (même repère) + hauteur d'eau
 cats = {c['id']: c for c in dd['cats']}
-pois = [{'c': p[0], 'x': p[1] / 100, 'y': p[3] / 100, 'z': p[2] / 100, 'n': p[4], 'k': p[7] if len(p) > 7 else []} for p in zone['pois']]
-meta = {'zone': zone['label'], 'cats': dd['cats'], 'pois': pois,
+pois = [{'c': p[0], 'x': p[1] / 100, 'y': p[3] / 100, 'z': p[2] / 100, 'n': p[4], 'k': p[7] if len(p) > 7 else []} for p in zone['pois']] if zone else []
+if not zone:   # cadre réel du modèle (la boîte du jeu entier est immense)
+    allp = np.vstack([np.vstack([V for V, _, _ in parts]) for parts in groups.values()])
+    lo, hi = allp.min(0), allp.max(0)
+meta = {'zone': zone['label'] if zone else Z.get('label', zid), 'cats': dd['cats'], 'pois': pois,
         'water': None,
         'box': {'lo': [lo[0] / 100, lo[2] / 100, lo[1] / 100], 'hi': [hi[0] / 100, hi[2] / 100, hi[1] / 100]}}
 json.dump(meta, open(os.path.join(OUT, 'zone.json'), 'w', encoding='utf-8'), ensure_ascii=False)

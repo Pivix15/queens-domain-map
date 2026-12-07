@@ -77,6 +77,17 @@ ZONES = {
               level_filter={'070_UpperShell': r'^(SZ_Part_S1_00_SM|SZ_PuwemaTempleINT_SM|SZ_Part_S1_SwampInter_SM)$'},
               exclude=r'(Grass|gd_grass|PPC|fog|SKYLIGHT|_HINT$|NoWalk)',
               px=20.0, samp=4.5, min_sep=1200, merge_gap=1500, start_all=False, cull_down=True),
+  # le jeu entier (carte entière de la vue 3D) : tous les niveaux jouables et toute la coque commune (070_UpperShell),
+  # où sont rangés les passages entre les mondes ; textures réduites et formes simplifiées à moitié, bords bloqués (15 Mo)
+  'monde': dict(levels=['070_UpperShell', '100_GR', '110_GR_dungeon', '120_GR_goldenroom', '125_GR_CubeHall', '130_GR_outerisles',
+                        '140_GR_ShopIsleOnly', '200_AQ', '210_AQ_underground', '300_LIB', '310_LIB_exterior', '320_LIB_basement',
+                        '400_MAUS_entrance', '420_MAUS_mid', '450_MAUS_darkmaze', '500_AUT', '510_AUT_droptunnel', '600_Castle',
+                        '610_Castle_Ext', '700_SZ_GR', '710_SZ_AQ', '720_SZ_LIB', '730_HOD', '740_SZ_Prison', '750_SZ_MAUS2',
+                        '760_Dekanima', '760_SZ_AUT', '770_SZ_Swamp', '775_JigekiTemple', '780_SZ_Depths', '790_SG', '800_FinalZone'],
+              world_meshes=ROOT + '/meshes/Library/', label='Carte entière',
+              exclude=EXS + r'|Grass|gd_grass|gd_plant|FallenLeaves|gd_moss|PPC|fog|SKYLIGHT|NoWalk',
+              box=[[-1e7, -1e7, -1e7], [1e7, 1e7, 1e7]], tex_px=128, simplify=0.5, lava_zones=['marais'], lava_mats=r'^mpswamp_',
+              px=50.0, samp=10.0, min_sep=1500, merge_gap=1500, start_all=True),
   # gros plan autour du dernier œuf (forêt des profondeurs) : cadre imposé, herbes et feuillages retirés
   'oeuf': dict(levels=['780_SZ_Depths', '070_UpperShell'],
               level_filter={'070_UpperShell': r'^SZ_'}, zone_pois='foret',
