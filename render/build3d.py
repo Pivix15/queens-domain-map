@@ -25,8 +25,10 @@ DROP = {('ile', 'BeaconBricks'): 90}
 # modèles posés par un blueprint (absent de l'export) : le niveau ne donne que la place de l'acteur ; on y pose le modèle
 # du jeu correspondant. Téléporteurs : Teleporter_Preview_SM est le même modèle (le jeu s'en sert, réduit, comme objet
 # de la boutique). Statues des dieux sans forme (Sanctuaire primordial, autels de Sipeha des zones secrètes).
+# Bâtiments des téléporteurs du Monde antique : la salle et son couloir (sans la porte ni le volet, qui les fermeraient).
 BP_MESH = {'Teleporter_C': 'Teleporter_Preview_SM', 'FS_Jigeki_Statue_BP_C': 'Jigeki_Statue_SM', 'FS_Puwema_Statue_BP_C': 'Puwema_Statue_SM',
-           'FS_SipehaStatue_BP_C': 'Sipeha_Statue_SM', 'FS_Wodaso_Statue_BP_C': 'Wodaso_Statue_SM'}
+           'FS_SipehaStatue_BP_C': 'Sipeha_Statue_SM', 'FS_Wodaso_Statue_BP_C': 'Wodaso_Statue_SM',
+           'OW_TP_Building_00_BP_C': ['OW_TP_Chamber_00_SM', 'OW_TP_Chamber_Hall_00_SM']}
 for lv in Z['levels']:
     objs = json.load(open(G['MAPS'] + lv + '.json', encoding='utf-8-sig'))
     roots = {o['Name']: (o['Type'], (o.get('Properties') or {}).get('RootComponent')) for o in objs if o['Type'] in BP_MESH}
@@ -35,8 +37,9 @@ for lv in Z['levels']:
         for a, (cls, rc) in roots.items():
             if rc and outer.endswith('PersistentLevel.' + a + "'") and rc['ObjectName'].endswith('.' + o['Name'] + "'"):
                 p = o.get('Properties') or {}; place = G['place']
-                pl.append((BP_MESH[cls], place._rot(p.get('RelativeRotation')) * place._vec(p.get('RelativeScale3D'), 1.0),
-                           place._vec(p.get('RelativeLocation')), 'c'))
+                for mesh in ([BP_MESH[cls]] if isinstance(BP_MESH[cls], str) else BP_MESH[cls]):
+                    pl.append((mesh, place._rot(p.get('RelativeRotation')) * place._vec(p.get('RelativeScale3D'), 1.0),
+                               place._vec(p.get('RelativeLocation')), 'c'))
 
 # cadre : points d'intérêt de la zone + marge
 dd = json.load(open(ROOT + '/map/data.json', encoding='utf-8'))
@@ -69,36 +72,83 @@ for lz in Z.get('lava_zones', []):
         found = list(G['place'].placements(js)) + list(G['place'].actor_placements(js, set(G['mesh_file']))[0])
         LAVA_KEYS |= {(n, tuple(np.round(T).astype(int))) for n, M, T in found if rx.search(n)}
 lava_piece = lambda n, T: (n, tuple(np.round(T).astype(int))) in LAVA_KEYS
+# jeu entier : des niveaux déplacés (shift_levels, cm) parce qu'ils occupent la même place qu'un autre monde, avec qui le jeu
+# ne les charge jamais (la Zone finale et le Château de Siraatsu) ; reconnus à leur nom et leur place, comme pour la lave
+SHIFT = {}
+EXTEND = {}
+for n, b0, b1, drop in Z.get('extend', []): EXTEND.setdefault(n, []).append((np.array(b0, float), np.array(b1, float), drop))
+for lv, off in Z.get('shift_levels', {}).items():
+    js = G['MAPS'] + lv + '.json'
+    found = list(G['place'].placements(js)) + list(G['place'].actor_placements(js, set(G['mesh_file']))[0])
+    SHIFT.update({(n, tuple(np.round(T).astype(int))): np.array(off, float) for n, M, T in found})
 water_z = []
+# jeu entier : la Zone finale a autour d'elle une falaise et deux nappes d'eau de plus de 1 km, posées sur le Monde antique,
+# le Registre du péché et le Château (en jeu, elle est seule chargée). Ces pièces sont coupées net (en x, y) à son pourtour.
+CLIP = [(re.compile(rn), re.compile(rm), np.array(b0, float), np.array(b1, float)) for rn, rm, b0, b1 in Z.get('clip', [])]
+
+def clip_xy(V, F, UV, b0, b1):
+    """Triangles coupés aux bords d'un rectangle (x, y) : de nouveaux sommets là où un bord coupe un triangle."""
+    nv, nuv, nf = [], [], []
+    for tri in F:
+        poly = [(V[i], UV[i]) for i in tri]
+        for ax, lim, side in ((0, b0[0], 1), (0, b1[0], -1), (1, b0[1], 1), (1, b1[1], -1)):
+            out = []
+            for j in range(len(poly)):
+                (p, u), (q, w) = poly[j], poly[(j + 1) % len(poly)]
+                pin, qin = side * (p[ax] - lim) >= 0, side * (q[ax] - lim) >= 0
+                if pin: out.append((p, u))
+                if pin != qin:
+                    t = (lim - p[ax]) / (q[ax] - p[ax]); out.append((p + t * (q - p), u + t * (w - u)))
+            poly = out
+            if not poly: break
+        if len(poly) < 3: continue
+        k = len(nv); nv += [a for a, _ in poly]; nuv += [b for _, b in poly]
+        nf += [(k, k + j, k + j + 1) for j in range(1, len(poly) - 1)]
+    if not nf: return None
+    return np.array(nv), np.array(nf, dtype=F.dtype), np.array(nuv, dtype=float)
 CLUTTER = re.compile(r'(gd_plant|gd_pots|gd_grass|gd_moss|gd_vine|Rubble|Lib_Book_|^Book|Necro_Deco|Chain|^Pot_|or_pot|Candle|^Web_|Bug_|Deco_Stalag|Deco_Rock|Crate_Remnant|Barrel_Remnant|KE_Bag|Scroll|Paper|OW_MK_Tank|OW_MK_Generator|MachineBarrel|PipeSet|DS_Bottle|BigCrate|ElecLink|ElecNodeConnector)', re.I)
 for n, M, T, kind in pl:
     if TECH.search(n) or (exclude and exclude.search(n)) or CLUTTER.search(n): continue
     for pr in prims(n):
         if TECHMAT.search(pr['mat']): continue      # surfaces de blocage invisibles en jeu
-        V = pr['pos'] @ M.T + T
+        V, F, UV = pr['pos'] @ M.T + T + SHIFT.get((n, tuple(np.round(T).astype(int))), 0), pr['idx'], pr['uv']
         mn, mx = V.min(0), V.max(0)
         if (mx < lo).any() or (mn > hi).any(): continue
+        cut = next(((b0, b1) for rn, rm, b0, b1 in CLIP if rn.search(n) and rm.search(pr['mat'])), None)
+        if cut:
+            r = clip_xy(V, F, UV, *cut)
+            if r is None: continue
+            V, F, UV = r
+        # jeu entier : un puits prolongé vers le bas jusqu'au monde déplacé où il mène (extend) : sa partie dans la boîte
+        # est copiée en dessous, bout à bout, sur toute la descente ; la dernière copie finit pile à la place décalée
+        for b0, b1, drop in EXTEND.get(n, []):
+            c = (V[F[:, 0]] + V[F[:, 1]] + V[F[:, 2]]) / 3
+            sel = F[((c >= b0) & (c <= b1)).all(1)]
+            if not len(sel): continue
+            zs = V[np.unique(sel)][:, 2]; L = zs.max() - zs.min()
+            # un rebord bas (quelques mètres) n'est posé qu'une fois, au nouveau fond ; les parois se répètent
+            offs = ([-L * k for k in range(1, int(drop // L) + 1) if L * k < drop] if L > 1000 else []) + [-drop]
+            for off in offs: groups.setdefault(pr['mat'], []).append((V + np.array([0, 0, off]), sel, UV))
         if WATERMAT.search(pr['mat']):
             # eau : gardée comme vraie surface (un plan infini cacherait les étages souterrains)
-            F = pr['idx']; a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+            a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
             tmn = np.minimum(np.minimum(a, b), c); tmx = np.maximum(np.maximum(a, b), c)
             keep = ((tmx >= lo) & (tmn <= hi)).all(1)
             if keep.any():
                 # jeu entier : l'eau des mondes où c'est de la lave (lava_zones) va dans une surface à part
                 if LAVA_KEYS and lava_piece(n, T):
-                    groups.setdefault('__lava__', []).append((V, F[keep], pr['uv'])); keep = keep & False
-                if keep.any(): groups.setdefault('__water__', []).append((V, F[keep], pr['uv']))
+                    groups.setdefault('__lava__', []).append((V, F[keep], UV)); keep = keep & False
+                if keep.any(): groups.setdefault('__water__', []).append((V, F[keep], UV))
             continue
         if kind == 'a' and texture(pr['mat']) is None: continue
-        F = pr['idx']
         # jeu entier : les surfaces « marais » (lava_mats) ne sont de la lave que dans les mondes de lava_zones (la Zone finale a la même)
         if LAVA_KEYS and Z.get('lava_mats') and re.search(Z['lava_mats'], pr['mat']) and lava_piece(n, T):
-            groups.setdefault('__lava__', []).append((V, F, pr['uv'])); continue
+            groups.setdefault('__lava__', []).append((V, F, UV)); continue
         # on ne garde que les triangles dont le centre est dans le cadre
         c = (V[F[:, 0]] + V[F[:, 1]] + V[F[:, 2]]) / 3
         keep = ((c >= lo) & (c <= hi)).all(1)
         if not keep.any(): continue
-        groups.setdefault(pr['mat'], []).append((V, F[keep], pr['uv']))
+        groups.setdefault(pr['mat'], []).append((V, F[keep], UV))
 
 # --- écriture du GLB (glTF 2.0 binaire) ---
 bin_parts, views, accessors, meshes_prims, images, textures, materials = [], [], [], [], [], [], []

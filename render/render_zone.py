@@ -83,10 +83,24 @@ ZONES = {
                         '140_GR_ShopIsleOnly', '200_AQ', '210_AQ_underground', '300_LIB', '310_LIB_exterior', '320_LIB_basement',
                         '400_MAUS_entrance', '420_MAUS_mid', '450_MAUS_darkmaze', '500_AUT', '510_AUT_droptunnel', '600_Castle',
                         '610_Castle_Ext', '700_SZ_GR', '710_SZ_AQ', '720_SZ_LIB', '730_HOD', '740_SZ_Prison', '750_SZ_MAUS2',
-                        '760_Dekanima', '760_SZ_AUT', '770_SZ_Swamp', '775_JigekiTemple', '780_SZ_Depths', '790_SG', '800_FinalZone'],
+                        '760_Dekanima', '760_SZ_AUT', '770_SZ_Swamp', '775_JigekiTemple', '780_SZ_Depths', '790_SG', '800_FinalZone', '050_Ocean'],
               world_meshes=ROOT + '/meshes/Library/', label='Carte entière',
-              exclude=EXS + r'|Grass|gd_grass|gd_plant|FallenLeaves|gd_moss|PPC|fog|SKYLIGHT|NoWalk',
-              box=[[-1e7, -1e7, -1e7], [1e7, 1e7, 1e7]], tex_px=128, simplify=0.5, lava_zones=['marais'], lava_mats=r'^mpswamp_',
+              # l'île et la boutique du marchand, posées dans le niveau du menu vidéo (comme pour la zone « marchand »)
+              extra_levels=[(ROOT + '/input/VideoConfigMap.json', (7199.0674, 36841.5, 0.0), r'^(VSI_00_SM|Shop_Interior_00_SM|Shop_DoorFrame_SM)$')],
+              # SG_SW_00_SM : un bout de sol seul, 130 m sous le Jardin pétrifié ; RuinsLevel_00_SecretDoor_13 : dalle d'un
+              # passage secret de l'île, restée en l'air
+              exclude=EXS + r'|Grass|gd_grass|gd_plant|FallenLeaves|gd_moss|PPC|fog|SKYLIGHT|NoWalk|^SG_SW_00_SM$|^RuinsLevel_00_SecretDoor_13$',
+              box=[[-1e7, -1e7, -1e7], [1e7, 1e7, 1e7]], tex_px=128, simplify=0.75, lava_zones=['marais'], lava_mats=r'^mpswamp_',
+              # falaise et eau de la Zone finale coupées à son pourtour (cm, x et y) : elles recouvraient le Monde antique,
+              # le Registre du péché et le Château
+              clip=[(r'^(FinalZone_SM|FZ_Water_SM)$', r'^(SG_Cliff_MI|Env_FZ_Water)$', (-40000, -49000), (15000, -2000))],
+              # la Zone finale occupe la même place que l'aile est du Château (jamais chargés ensemble) : posée 320 m plus bas,
+              # où il n'y a rien, au bout du puits qui y descend. La vue 3D décale de même son étiquette et ses coordonnées
+              # (src/map3d/worlds.js, SHIFTED)
+              shift_levels={'800_FinalZone': (0, 0, -32000)},
+              # le puits du Jardin pétrifié qui descend dans la Zone finale (10 m de large, de -160 à -291 m) : prolongé des
+              # 320 m dont elle est descendue (boîte du puits en cm, descente en cm)
+              extend=[('SG_Main_00_SM', (10000, -23100, -29150), (11200, -21900, -16500), 32000)],
               px=50.0, samp=10.0, min_sep=1500, merge_gap=1500, start_all=True),
   # gros plan autour du dernier œuf (forêt des profondeurs) : cadre imposé, herbes et feuillages retirés
   'oeuf': dict(levels=['780_SZ_Depths', '070_UpperShell'],
