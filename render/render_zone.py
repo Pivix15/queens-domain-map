@@ -87,9 +87,10 @@ ZONES = {
               world_meshes=ROOT + '/meshes/Library/', label='Carte entière',
               # l'île et la boutique du marchand, posées dans le niveau du menu vidéo (comme pour la zone « marchand »)
               extra_levels=[(ROOT + '/input/VideoConfigMap.json', (7199.0674, 36841.5, 0.0), r'^(VSI_00_SM|Shop_Interior_00_SM|Shop_DoorFrame_SM)$')],
-              # SG_SW_00_SM : un bout de sol seul, 130 m sous le Jardin pétrifié ; RuinsLevel_00_SecretDoor_13 : dalle d'un
-              # passage secret de l'île, restée en l'air
-              exclude=EXS + r'|Grass|gd_grass|gd_plant|FallenLeaves|gd_moss|PPC|fog|SKYLIGHT|NoWalk|^SG_SW_00_SM$|^RuinsLevel_00_SecretDoor_13$',
+              # SG_SW_00_SM : un bout de sol seul, 130 m sous le Jardin pétrifié ; RuinsLevel_00_SecretDoor_05 et _13 : dalles de
+              # passages secrets de l'île, restées en l'air ; OW_Env_02_SG_Mini_lit_SM : faux ciel (gris lisse, sans texture)
+              exclude=EXS + r'|Grass|gd_grass|gd_plant|FallenLeaves|gd_moss|PPC|fog|SKYLIGHT|NoWalk|^SG_SW_00_SM$'
+                  r'|^RuinsLevel_00_SecretDoor_(05|13)$|^OW_Env_02_SG_Mini_lit_SM$',
               box=[[-1e7, -1e7, -1e7], [1e7, 1e7, 1e7]], tex_px=128, simplify=0.75, lava_zones=['marais'], lava_mats=r'^mpswamp_',
               # falaise et eau de la Zone finale coupées à son pourtour (cm, x et y) : elles recouvraient le Monde antique,
               # le Registre du péché et le Château
