@@ -44,7 +44,7 @@ for lv in Z['levels']:
 # cadre : points d'intérêt de la zone + marge
 dd = json.load(open(ROOT + '/map/data.json', encoding='utf-8'))
 # une zone sans objets dans data.json (le jeu entier) : son cadre vient de sa boîte
-zone = next((z for z in dd['zones'] if z['id'] == zid), None)
+zone = next((z for z in dd['zones'] if z['id'] == Z.get('zone_pois', zid)), None)   # zone_pois : cadre d'une autre zone
 if zone:
     P = np.array([p[1:4] for p in zone['pois']], float)
     lo = np.percentile(P, 1, axis=0) - 6000; hi = np.percentile(P, 99, axis=0) + 6000
@@ -82,6 +82,9 @@ for lv, off in Z.get('shift_levels', {}).items():
     found = list(G['place'].placements(js)) + list(G['place'].actor_placements(js, set(G['mesh_file']))[0])
     SHIFT.update({(n, tuple(np.round(T).astype(int))): np.array(off, float) for n, M, T in found})
 water_z = []
+ONLY = re.compile(Z['only']) if Z.get('only') else None
+# pièces précises à retirer (nom, position en cm, rayon en cm) : un décor posé par un blueprint qui sort du monde
+DROP_AT = [(re.compile(rn), np.array(pos, float), r) for rn, pos, r in Z.get('drop_at', [])]
 # jeu entier : la Zone finale a autour d'elle une falaise et deux nappes d'eau de plus de 1 km, posées sur le Monde antique,
 # le Registre du péché et le Château (en jeu, elle est seule chargée). Ces pièces sont coupées net (en x, y) à son pourtour.
 CLIP = [(re.compile(rn), re.compile(rm), np.array(b0, float), np.array(b1, float)) for rn, rm, b0, b1 in Z.get('clip', [])]
@@ -108,7 +111,10 @@ def clip_xy(V, F, UV, b0, b1):
     return np.array(nv), np.array(nf, dtype=F.dtype), np.array(nuv, dtype=float)
 CLUTTER = re.compile(r'(gd_plant|gd_pots|gd_grass|gd_moss|gd_vine|Rubble|Lib_Book_|^Book|Necro_Deco|Chain|^Pot_|or_pot|Candle|^Web_|Bug_|Deco_Stalag|Deco_Rock|Crate_Remnant|Barrel_Remnant|KE_Bag|Scroll|Paper|OW_MK_Tank|OW_MK_Generator|MachineBarrel|PipeSet|DS_Bottle|BigCrate|ElecLink|ElecNodeConnector)', re.I)
 for n, M, T, kind in pl:
-    if TECH.search(n) or (exclude and exclude.search(n)) or CLUTTER.search(n): continue
+    # état d'un monde (only) : seulement ses pièces, décors compris (la nécrose de la Tour est faite de « Necro_Deco »)
+    if ONLY and not ONLY.search(n): continue
+    if any(rn.search(n) and np.linalg.norm(T - pos) < r for rn, pos, r in DROP_AT): continue
+    if TECH.search(n) or (exclude and exclude.search(n)) or (CLUTTER.search(n) and not ONLY): continue
     for pr in prims(n):
         if TECHMAT.search(pr['mat']): continue      # surfaces de blocage invisibles en jeu
         V, F, UV = pr['pos'] @ M.T + T + SHIFT.get((n, tuple(np.round(T).astype(int))), 0), pr['idx'], pr['uv']

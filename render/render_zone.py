@@ -71,7 +71,16 @@ ZONES = {
   # Tour du Savoir (vue 3D) : le gros œuvre de la tour est dans 070_UpperShell ; les modèles de la bibliothèque exportés déjà placés sont ajoutés par build3d.py
   'tour-du-savoir': dict(levels=['300_LIB', '310_LIB_exterior', '320_LIB_basement', '070_UpperShell'],
               level_filter={'070_UpperShell': r'^(RuinsLevel_00_Part_02|Lib_)'}, world_meshes=ROOT + '/meshes/Library/',
-              exclude=EXS, px=10.0, samp=2.5, min_sep=600, merge_gap=900, start_all=False),
+              exclude=EXS + r'|^(Necro_Deco|NecroHead|NecroWall)', px=10.0, samp=2.5, min_sep=600, merge_gap=900, start_all=False),
+  # états d'un monde pour la 3D (etat.glb, montré ou caché par un bouton) : seulement ce qui change, dans le cadre du monde.
+  # Tour du savoir : la nécrose (chair, têtes, murs de chair), qui disparaît quand toutes les têtes sont détruites
+  'tour-du-savoir@necrose': dict(levels=['300_LIB', '310_LIB_exterior', '320_LIB_basement', '070_UpperShell'],
+              level_filter={'070_UpperShell': r'^(RuinsLevel_00_Part_02|Lib_)'}, zone_pois='tour-du-savoir',
+              only=r'^(Necro_Deco|NecroHead|NecroWall)', exclude=EXS,
+              # un décor de chair qui sort de la tour (X 248 · Y 50 · Z 134 m), mal tourné comme les têtes
+              drop_at=[(r'^Necro_Deco_04_SM$', (24790, 3470, 14560), 100)]),
+  # Registre du péché envahi (après le boss) : le niveau des racines bleues, ajouté au Registre du péché
+  'ros@envahi': dict(levels=['760_Dekanima'], zone_pois='ros', exclude=EXS + r'|Grass|gd_grass|PPC|fog|SKYLIGHT'),
   # forêt des profondeurs : le relief (SZ_Part_*) est rangé dans 070_UpperShell
   'foret': dict(levels=['780_SZ_Depths', '070_UpperShell'],
               level_filter={'070_UpperShell': r'^(SZ_Part_S1_00_SM|SZ_PuwemaTempleINT_SM|SZ_Part_S1_SwampInter_SM)$'},
@@ -90,7 +99,9 @@ ZONES = {
               # SG_SW_00_SM : un bout de sol seul, 130 m sous le Jardin pétrifié ; RuinsLevel_00_SecretDoor_05 et _13 : dalles de
               # passages secrets de l'île, restées en l'air ; OW_Env_02_SG_Mini_lit_SM : faux ciel (gris lisse, sans texture)
               exclude=EXS + r'|Grass|gd_grass|gd_plant|FallenLeaves|gd_moss|PPC|fog|SKYLIGHT|NoWalk|^SG_SW_00_SM$'
-                  r'|^RuinsLevel_00_SecretDoor_(05|13)$|^OW_Env_02_SG_Mini_lit_SM$',
+                  r'|^RuinsLevel_00_SecretDoor_(05|13)$|^OW_Env_02_SG_Mini_lit_SM$'
+                  # états des mondes (boutons Nécrose et Racines bleues) : à part, dans les etat.glb de la Tour et du Registre
+                  r'|^(Necro_Deco|NecroHead|NecroWall)|^ROS_Dek_|^Dek_Item_Pedestal',
               box=[[-1e7, -1e7, -1e7], [1e7, 1e7, 1e7]], tex_px=128, simplify=0.75, lava_zones=['marais'], lava_mats=r'^mpswamp_',
               # falaise et eau de la Zone finale coupées à son pourtour (cm, x et y) : elles recouvraient le Monde antique,
               # le Registre du péché et le Château
